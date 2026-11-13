@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pulsadores">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Pulsadores</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--card2:#20242d;--txt:#f3f3f3;--mut:#9aa0aa;--line:#2c313b;
+  --red:#e5383b;--red2:#8e1f21;--green:#2bb673;--green2:#1b7a4c;--amber:#f2a541;--amber2:#a86a1c;--gray:#3a404b;--gray2:#23272f;--blue:#4a90e2}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{user-select:none;-webkit-user-select:none;touch-action:manipulation;overscroll-behavior:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;cursor:pointer;border:0;color:#fff;border-radius:14px;padding:14px 16px;font-weight:700}
+button:disabled{opacity:.35;cursor:default}
+input{font:inherit;font-size:20px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--txt);width:100%;user-select:text;-webkit-user-select:text}
+.view{display:none;min-height:100vh;min-height:100dvh}
+.view.on{display:flex}
+.center{flex-direction:column;justify-content:center;padding:24px;gap:14px;max-width:460px;margin:0 auto;width:100%}
+h1{margin:0;font-size:34px}
+.sub{margin:0 0 8px;color:var(--mut);font-size:17px;line-height:1.4}
+.red{background:var(--red)} .ok{background:var(--green)} .neu{background:var(--gray)} .blu{background:var(--blue)}
+.big{font-size:20px;padding:17px}
+.link{background:none;color:var(--mut);font-weight:500;text-decoration:underline;padding:6px}
+.err{color:var(--amber);min-height:1.4em;font-size:15px}
+#toast{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--red);padding:10px 16px;border-radius:10px;display:none;z-index:9;max-width:90vw;text-align:center}
+
+/* ---------- Jugador ---------- */
+#vPlayer{flex-direction:column}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;font-size:15px;color:var(--mut);border-bottom:1px solid var(--line);gap:8px}
+.bar b{color:var(--txt);font-size:17px}
+.conn.off{color:var(--amber)}
+#pGame{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:22px}
+#buzz{--c:var(--red);--s:var(--red2);width:min(76vw,52vh);height:min(76vw,52vh);border-radius:50%;background:var(--c);color:#fff;
+  font-size:clamp(30px,10vw,52px);font-weight:800;padding:0;box-shadow:0 12px 0 var(--s),0 22px 40px rgba(0,0,0,.55);transition:transform .05s,box-shadow .05s,background .15s}
+#buzz.pressed{transform:translateY(10px);box-shadow:0 2px 0 var(--s),0 8px 18px rgba(0,0,0,.5)}
+body[data-s=first] #buzz{--c:var(--green);--s:var(--green2);animation:pulse 1s infinite}
+body[data-s=queued] #buzz{--c:var(--amber);--s:var(--amber2)}
+body[data-s=locked] #buzz,body[data-s=closed] #buzz,body[data-s=off] #buzz{--c:var(--gray);--s:var(--gray2);color:#c9ccd2}
+body[data-s=first]{background:#0d1f17}
+@keyframes pulse{50%{filter:brightness(1.15)}}
+#pMsg{font-size:19px;text-align:center;min-height:2.8em;color:var(--mut);max-width:420px;line-height:1.35}
+#pMsg b{color:var(--txt)}
+#pBoard{width:100%;max-width:420px;font-size:15px;color:var(--mut);border-top:1px solid var(--line);padding-top:10px}
+.row{display:flex;justify-content:space-between;padding:3px 4px}
+.row.me{color:var(--txt);font-weight:700}
+
+/* ---------- Anfitrión ---------- */
+#vHost{flex-direction:column;padding:12px;gap:12px;max-width:560px;margin:0 auto;width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+h2{margin:0 0 10px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
+#hTop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#hRoom{font-size:15px;color:var(--mut)} #hRoom b{color:var(--txt);font-size:22px;letter-spacing:.12em}
+#hInvite{padding:10px 14px;font-size:15px}
+#hStatus{font-size:13px;color:var(--green);margin-top:4px}
+#hStatus.off{color:var(--amber)}
+#hNow{min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border-radius:16px;background:var(--card2);padding:14px}
+#hNow .lbl{color:var(--mut);font-size:16px}
+#hNow .who{font-size:clamp(40px,13vw,72px);font-weight:900;line-height:1.05;margin:4px 0;word-break:break-word}
+#hNow.active{background:#12301f;box-shadow:inset 0 0 0 2px var(--green)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2 .big{font-size:19px}
+#hRound{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+#hRound b{font-size:20px}
+.pill{font-size:14px;padding:5px 10px;border-radius:999px;background:var(--card2)}
+.pill.on{color:var(--green)} .pill.off{color:var(--amber)}
+#hQueue{list-style:none;margin:0;padding:0}
+#hQueue li{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card2);margin-bottom:6px;font-size:19px}
+#hQueue li:first-child{box-shadow:inset 0 0 0 2px var(--green)}
+#hQueue .t{color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+#hQueue:empty::before{content:"Nadie pulsó todavía";color:var(--mut);font-size:15px}
+#hLocked{color:var(--mut);margin-top:6px;font-size:14px}
+.pl{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.pl:last-child{border-bottom:0}
+.pl .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
+.pl .n.off{color:var(--mut)}
+.pl .s{font-weight:800;font-size:20px;min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
+.pl button{padding:6px 12px;border-radius:9px;background:var(--gray);font-size:17px}
+.pl .x{background:none;color:var(--mut);padding:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.dot.off{background:#555}
+.set{display:flex;align-items:center;justify-content:space-between;margin:8px 0;color:var(--mut);gap:10px}
+.set input{width:70px;padding:8px;text-align:center;font-size:17px}
+details summary{cursor:pointer;color:var(--mut);font-size:13px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;list-style:none}
+details summary::after{content:" ▾"}
+details[open] summary{margin-bottom:10px}
+
+/* ---------- Invitar ---------- */
+#invite{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:8;padding:16px}
+#invite.on{display:flex}
+#invite .card{max-width:380px;width:100%;text-align:center;display:flex;flex-direction:column;gap:12px}
+#qr{background:#fff;border-radius:14px;padding:12px;width:min(260px,70vw);margin:0 auto}
+#qr svg{display:block;width:100%;height:auto}
+#invUrl{font-size:14px;color:var(--mut);word-break:break-all;user-select:text;-webkit-user-select:text}
+#invCode{font-size:40px;font-weight:900;letter-spacing:.18em}
+</style>
+</head>
+<body data-s="ready">
+<div id="toast"></div>
+
+<!-- Inicio -->
+<section class="view center" id="vHome">
+  <h1>🎯 Pulsadores</h1>
+  <p class="sub">Cada celular es un pulsador. El que pulsa primero responde; si se equivoca, le toca al siguiente.</p>
+  <button class="red big" id="goHost">Crear sala (soy el anfitrión)</button>
+  <button class="neu big" id="goJoin">Unirme a una sala</button>
+</section>
+
+<!-- Unirse -->
+<section class="view center" id="vJoin">
+  <h1>Unirme</h1>
+  <p class="sub">Poné el código de la sala y tu nombre.</p>
+  <input id="jCode" maxlength="4" placeholder="Código (ej: KFMR)" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em">
+  <input id="jName" maxlength="20" placeholder="Tu nombre o equipo" autocomplete="off">
+  <button class="red big" id="jGo">Entrar</button>
+  <div class="err" id="jErr"></div>
+  <button class="link" id="jBack">Volver</button>
+</section>
+
+<!-- Jugador -->
+<section class="view" id="vPlayer">
+  <div class="bar"><span><b id="pName">…</b> <span id="pPts"></span></span><span class="conn" id="pConn">Conectando…</span></div>
+  <div id="pGame">
+    <button id="buzz">PULSAR</button>
+    <div id="pMsg"></div>
+    <div id="pBoard"></div>
+  </div>
+  <div style="text-align:center;padding-bottom:10px"><button class="link" id="pLeave">Salir de la sala</button></div>
+</section>
+
+<!-- Anfitrión -->
+<section class="view" id="vHost">
+  <div class="card">
+    <div id="hTop"><span id="hRoom">Sala <b id="hCode">····</b></span><button class="blu" id="hInvite">Invitar</button></div>
+    <div id="hStatus">Abriendo sala…</div>
+  </div>
+  <div class="card">
+    <div id="hRound"><b id="hRoundN">Pregunta 1</b><span class="pill on" id="hOpen">● Habilitados</span></div>
+    <div id="hNow"><span class="lbl">Esperando que alguien pulse…</span></div>
+    <div class="grid2" style="margin-top:10px">
+      <button class="ok big" id="bOk">✓ Correcta</button>
+      <button class="red big" id="bBad">✕ Incorrecta</button>
+      <button class="blu big" id="bNext">Nueva pregunta</button>
+      <button class="neu big" id="bToggle">Bloquear</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Orden de pulsado</h2>
+    <ol id="hQueue"></ol>
+    <div id="hLocked"></div>
+  </div>
+  <div class="card">
+    <h2>Jugadores y puntajes</h2>
+    <div id="hPlayers"></div>
+  </div>
+  <div class="card">
+    <details>
+      <summary>Ajustes</summary>
+      <div class="set">Puntos por correcta <input id="sPts" type="number" inputmode="numeric"></div>
+      <div class="set">Resta por incorrecta <input id="sPen" type="number" inputmode="numeric" min="0"></div>
+      <button class="neu" id="bReset" style="width:100%;margin-top:6px">Poner puntajes en 0</button>
+      <button class="neu" id="bClose" style="width:100%;margin-top:8px">Cerrar sala y empezar de cero</button>
+    </details>
+  </div>
+</section>
+
+<div id="invite">
+  <div class="card">
+    <h2 style="margin:0">Escaneá para unirte</h2>
+    <div id="qr"></div>
+    <div>o entrá a la app y poné el código</div>
+    <div id="invCode"></div>
+    <div id="invUrl"></div>
+    <button class="blu big" id="invShare">Compartir link</button>
+    <button class="neu" id="invClose">Cerrar</button>
+  </div>
+</div>
+
+<script src="peerjs.min.js"></script>
+<script src="qrcode.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(x){return document.getElementById(x)};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return null}}
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function toast(t,ms){var e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display='none'},ms||3500);}
+function show(v){['vHome','vJoin','vPlayer','vHost'].forEach(function(x){$(x).classList.toggle('on',x===v)});}
+
+var PREFIX='pulsadores-lb-';
+var params=new URLSearchParams(location.search);
+// Servidor de conexión: por defecto el gratuito de PeerJS. (peerhost/peerport sólo para pruebas)
+var PEER_OPTS=params.get('peerhost')?{host:params.get('peerhost'),port:Number(params.get('peerport')||9000),path:'/',secure:false,debug:0}:{debug:0};
+function newPeer(id){return id?new Peer(id,PEER_OPTS):new Peer(PEER_OPTS);}
+function baseUrl(){return location.origin+location.pathname;}
+
+var myId=ls('pz-id');
+if(!myId){myId=Math.random().toString(36).slice(2)+Date.now().toString(36);ls('pz-id',myId);}
+
+// Mantener la pantalla encendida
+var wake=null;
+function keepAwake(){
+  try{if('wakeLock' in navigator&&!wake){navigator.wakeLock.request('screen').then(function(w){wake=w;w.addEventListener('release',function(){wake=null;});}).catch(function(){});}}catch(e){}
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')keepAwake();});
+
+// Sonido
+var audio=null;
+function unlockAudio(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(audio&&audio.state==='suspended')audio.resume();}
+document.addEventListener('pointerdown',function(){unlockAudio();keepAwake();});
+function beep(f,d){if(!audio)return;try{var o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=f;
+  g.gain.setValueAtTime(.18,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d);}catch(e){}}
+
+/* =====================================================
+   ANFITRIÓN: tiene el estado del juego y lo reparte
+   ===================================================== */
+var H=null;
+function loadHostState(){
+  try{var s=JSON.parse(ls('pz-host')||'null');if(s&&s.code)return s;}catch(e){}
+  return null;
+}
+function newCode(){var a='ABCDEFGHJKLMNPQRSTUVWXYZ',c='';for(var i=0;i<4;i++)c+=a[Math.floor(Math.random()*a.length)];return c;}
+
+function startHost(fresh){
+  show('vHost');keepAwake();
+  var st=fresh?null:loadHostState();
+  if(!st)st={code:newCode(),players:[],queue:[],locked:[],open:true,round:1,firstT:null,settings:{points:1,penalty:0}};
+  H={st:st,peer:null,conns:new Map(),prevQ:st.queue.length,tries:0};
+  ls('pz-role','host');
+  $('hCode').textContent=st.code;
+  openRoom();
+  renderHost();
+}
+function saveHost(){ls('pz-host',JSON.stringify(H.st));}
+function openRoom(){
+  if(H.peer){try{H.peer.destroy()}catch(e){}}
+  var p=newPeer(PREFIX+H.st.code);H.peer=p;
+  setHStatus('Abriendo sala…',false);
+  p.on('open',function(){H.tries=0;setHStatus('',true);});
+  p.on('connection',function(c){
+    c.on('open',function(){H.conns.set(c,null);});
+    c.on('data',function(m){onHostMsg(c,m);});
+    c.on('close',function(){H.conns.delete(c);broadcast();});
+    c.on('error',function(){H.conns.delete(c);});
+  });
+  p.on('disconnected',function(){setHStatus('Reconectando…',false);setTimeout(function(){if(p===H.peer&&!p.destroyed)try{p.reconnect()}catch(e){}},1500);});
+  p.on('error',function(e){
+    if(p!==H.peer)return;
+    if(e.type==='unavailable-id'){
+      // La sala anterior todavía figura abierta (p. ej. recargaste): reintentar con el mismo código
+      H.tries++;
+      if(H.tries<=6){setHStatus('Recuperando la sala…',false);setTimeout(openRoom,3000);}
+      else{H.st.code=newCode();$('hCode').textContent=H.st.code;saveHost();H.tries=0;toast('Se creó un código de sala nuevo: '+H.st.code);openRoom();}
+    }else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'){
+      setHStatus('Sin conexión a internet. Reintentando…',false);setTimeout(openRoom,4000);
+    }else if(e.type==='browser-incompatible'){setHStatus('Este navegador no es compatible. Probá con Chrome o Safari.',false);}
+  });
+}
+function setHStatus(t,ok){
+  var n=0;H.conns.forEach(function(v){if(v)n++;});
+  $('hStatus').textContent=ok?('● Sala abierta · '+n+' conectado'+(n===1?'':'s')):t;
+  $('hStatus').className=ok?'':'off';
+  H.ok=ok;
+}
+function player(id){for(var i=0;i<H.st.players.length;i++)if(H.st.players[i].id===id)return H.st.players[i];return null;}
+function onHostMsg(c,m){
+  if(!m||typeof m!=='object')return;
+  var st=H.st;
+  if(m.t==='hello'){
+    var id=String(m.id||'').slice(0,64),name=String(m.name||'').trim().slice(0,20);
+    if(!id||!name)return;
+    var p=player(id);
+    if(p)p.name=name;else st.players.push({id:id,name:name,score:0});
+    H.conns.forEach(function(v,k){if(v===id&&k!==c){H.conns.delete(k);try{k.close()}catch(e){}}});
+    H.conns.set(c,id);
+    commit();
+  }else if(m.t==='buzz'){
+    var pid=H.conns.get(c);var t=Date.now();
+    if(!pid||!st.open||!player(pid)||st.locked.indexOf(pid)>=0||st.queue.some(function(q){return q.id===pid}))return;
+    if(!st.firstT)st.firstT=t;
+    st.queue.push({id:pid,t:t});
+    commit();
+  }
+}
+function snapshot(){
+  var online={};H.conns.forEach(function(v){if(v)online[v]=1;});
+  var s=H.st;
+  return {t:'state',code:s.code,open:s.open,round:s.round,firstT:s.firstT,queue:s.queue,locked:s.locked,
+    players:s.players.map(function(p){return {id:p.id,name:p.name,score:p.score,online:!!online[p.id]}})};
+}
+function broadcast(){
+  var snap=snapshot();
+  H.conns.forEach(function(v,c){if(c.open)try{c.send(snap)}catch(e){}});
+  renderHost();
+}
+function commit(){saveHost();broadcast();}
+function newQuestion(){var s=H.st;s.queue=[];s.locked=[];s.firstT=null;s.open=true;s.round++;}
+
+$('bOk').onclick=function(){var s=H.st,f=s.queue[0];if(!f)return;var p=player(f.id);if(p)p.score+=s.settings.points;newQuestion();commit();beep(880,.15);setTimeout(function(){beep(1320,.25)},140);};
+$('bBad').onclick=function(){var s=H.st,f=s.queue.shift();if(!f)return;var p=player(f.id);if(p)p.score-=s.settings.penalty;s.locked.push(f.id);commit();beep(160,.45);};
+$('bNext').onclick=function(){newQuestion();commit();};
+$('bToggle').onclick=function(){H.st.open=!H.st.open;commit();};
+$('bReset').onclick=function(){if(confirm('¿Poner todos los puntajes en 0?')){H.st.players.forEach(function(p){p.score=0});commit();}};
+$('bClose').onclick=function(){if(confirm('¿Cerrar la sala? Se borran jugadores y puntajes.')){
+  H.conns.forEach(function(v,c){try{c.send({t:'closed'});c.close()}catch(e){}});
+  try{H.peer.destroy()}catch(e){} ls('pz-host',null);ls('pz-role',null);H=null;show('vHome');}};
+$('sPts').onchange=function(){var v=parseInt(this.value,10);if(!isNaN(v)){H.st.settings.points=v;saveHost();}};
+$('sPen').onchange=function(){var v=parseInt(this.value,10);if(!isNaN(v)){H.st.settings.penalty=Math.max(0,v);saveHost();}};
+
+function renderHost(){
+  if(!H)return;
+  var s=H.st;
+  setHStatus($('hStatus').textContent,H.ok);
+  $('hRoundN').textContent='Pregunta '+s.round;
+  $('hOpen').textContent=s.open?'● Habilitados':'● Bloqueados';$('hOpen').className='pill '+(s.open?'on':'off');
+  $('bToggle').textContent=s.open?'Bloquear':'Habilitar';
+  var nm=function(id){var p=player(id);return p?p.name:'?';};
+  var now=$('hNow');now.innerHTML='';
+  if(s.queue.length){
+    now.className='active';
+    var a=document.createElement('span');a.className='lbl';a.textContent='Responde';
+    var w=document.createElement('span');w.className='who';w.textContent=nm(s.queue[0].id);
+    now.appendChild(a);now.appendChild(w);
+    if(s.queue.length>1){var n=document.createElement('span');n.className='lbl';n.textContent='Siguiente: '+nm(s.queue[1].id);now.appendChild(n);}
+  }else{
+    now.className='';
+    var e=document.createElement('span');e.className='lbl';
+    e.textContent=s.locked.length?'Nadie más en la fila. Los demás todavía pueden pulsar.':(s.open?'Esperando que alguien pulse…':'Pulsadores bloqueados');
+    now.appendChild(e);
+  }
+  $('bOk').disabled=$('bBad').disabled=!s.queue.length;
+  var q=$('hQueue');q.innerHTML='';
+  s.queue.forEach(function(it,i){
+    var li=document.createElement('li');
+    var a=document.createElement('span');a.textContent=(i+1)+'º  '+nm(it.id);
+    var t=document.createElement('span');t.className='t';
+    t.textContent=(s.firstT&&it.t>s.firstT)?'+'+((it.t-s.firstT)/1000).toFixed(2)+' s':'primero';
+    li.appendChild(a);li.appendChild(t);q.appendChild(li);
+  });
+  $('hLocked').textContent=s.locked.length?'Ya fallaron: '+s.locked.map(nm).join(', '):'';
+  if(s.queue.length>H.prevQ){if(!H.prevQ){beep(660,.35);vib(200);}else vib(40);}
+  H.prevQ=s.queue.length;
+  var online={};H.conns.forEach(function(v){if(v)online[v]=1;});
+  var pl=$('hPlayers');pl.innerHTML='';
+  s.players.slice().sort(function(a,b){return b.score-a.score}).forEach(function(p){
+    var r=document.createElement('div');r.className='pl';
+    var d=document.createElement('span');d.className='dot'+(online[p.id]?'':' off');
+    var n=document.createElement('span');n.className='n'+(online[p.id]?'':' off');n.textContent=p.name;
+    var m=document.createElement('button');m.textContent='−';m.onclick=function(){p.score--;commit();};
+    var sc=document.createElement('span');sc.className='s';sc.textContent=p.score;
+    var pb=document.createElement('button');pb.textContent='+';pb.onclick=function(){p.score++;commit();};
+    var x=document.createElement('button');x.className='x';x.textContent='✕';
+    x.onclick=function(){if(!confirm('¿Quitar a '+p.name+'?'))return;
+      s.players=s.players.filter(function(o){return o.id!==p.id});s.queue=s.queue.filter(function(o){return o.id!==p.id});
+      s.locked=s.locked.filter(function(o){return o!==p.id});
+      H.conns.forEach(function(v,c){if(v===p.id){try{c.send({t:'kicked'});}catch(e){}setTimeout(function(){try{c.close()}catch(e){}},300);}});commit();};
+    [d,n,m,sc,pb,x].forEach(function(el){r.appendChild(el)});pl.appendChild(r);
+  });
+  if(!s.players.length){pl.textContent='Todavía no se unió nadie. Tocá "Invitar".';pl.style.color='var(--mut)';}else pl.style.color='';
+  if(document.activeElement!==$('sPts'))$('sPts').value=s.settings.points;
+  if(document.activeElement!==$('sPen'))$('sPen').value=s.settings.penalty;
+}
+
+// Invitar
+function joinUrl(){return baseUrl()+'?sala='+H.st.code+(params.get('peerhost')?'&peerhost='+params.get('peerhost')+'&peerport='+(params.get('peerport')||9000):'');}
+$('hInvite').onclick=function(){
+  var u=joinUrl();
+  $('invCode').textContent=H.st.code;$('invUrl').textContent=u.replace(/^https?:\/\//,'');
+  try{var qr=qrcode(0,'M');qr.addData(u);qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:6,margin:0,scalable:true});}catch(e){$('qr').style.display='none';}
+  $('invShare').style.display=navigator.share?'':'none';
+  $('invite').classList.add('on');
+};
+$('invShare').onclick=function(){navigator.share({title:'Pulsadores',text:'Sumate al juego (sala '+H.st.code+')',url:joinUrl()}).catch(function(){});};
+$('invClose').onclick=function(){$('invite').classList.remove('on');};
+$('invite').onclick=function(e){if(e.target===this)this.classList.remove('on');};
+
+/* =====================================================
+   JUGADOR: se conecta a la sala y manda los pulsados
+   ===================================================== */
+var P=null;
+function startPlayer(code,name){
+  ls('pz-role','player');ls('pz-code',code);ls('pz-name',name);
+  P={code:code,name:name,peer:null,conn:null,S:null,pending:false,lastIdx:-1,timer:null,stopped:false};
+  show('vPlayer');keepAwake();
+  $('pName').textContent=name;$('pPts').textContent='';
+  document.body.setAttribute('data-s','off');
+  $('buzz').textContent='…';$('pMsg').textContent='Conectando con la sala '+code+'…';$('pBoard').innerHTML='';
+  connectPlayer();
+}
+function setPConn(t,ok){$('pConn').textContent=t;$('pConn').className='conn'+(ok?'':' off');}
+function retryPlayer(ms){if(!P||P.stopped)return;clearTimeout(P.timer);P.timer=setTimeout(connectPlayer,ms||2500);}
+function connectPlayer(){
+  if(!P||P.stopped)return;
+  setPConn('Conectando…',false);
+  if(!P.peer||P.peer.destroyed){
+    var p=newPeer();P.peer=p;
+    p.on('open',function(){dial();});
+    p.on('disconnected',function(){setTimeout(function(){if(!p.destroyed)try{p.reconnect()}catch(e){}},1500);});
+    p.on('error',function(e){
+      if(e.type==='peer-unavailable'){
+        setPConn('Sala no encontrada',false);
+        if(!P.S){document.body.setAttribute('data-s','off');$('buzz').textContent='…';
+          $('pMsg').innerHTML='No encuentro la sala <b>'+P.code+'</b>. Revisá el código o esperá a que el anfitrión la abra. Reintentando…';}
+        retryPlayer(3000);
+      }else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'){
+        setPConn('Sin internet',false);try{p.destroy()}catch(x){}retryPlayer(3000);
+      }
+    });
+  }else if(P.peer.open)dial();
+  else if(P.peer.disconnected){try{P.peer.reconnect()}catch(e){}}
+}
+function dial(){
+  if(!P||P.stopped)return;
+  if(P.conn){try{P.conn.close()}catch(e){}}
+  var c=P.peer.connect(PREFIX+P.code,{reliable:true});P.conn=c;
+  var opened=false;
+  var guard=setTimeout(function(){if(!opened&&c===P.conn){try{c.close()}catch(e){}retryPlayer(500);}},9000);
+  c.on('open',function(){opened=true;clearTimeout(guard);setPConn('● Conectado',true);c.send({t:'hello',id:myId,name:P.name});});
+  c.on('data',function(m){
+    if(!m)return;
+    if(m.t==='state'){P.S=m;renderPlayer();}
+    else if(m.t==='kicked'){leavePlayer('El anfitrión te sacó de la sala.');}
+    else if(m.t==='closed'){leavePlayer('El anfitrión cerró la sala.');}
+  });
+  c.on('close',function(){if(c!==P.conn)return;setPConn('Reconectando…',false);retryPlayer(1500);});
+  c.on('error',function(){if(c!==P.conn)return;retryPlayer(2000);});
+}
+function leavePlayer(msg){
+  if(!P)return;P.stopped=true;clearTimeout(P.timer);
+  try{P.peer&&P.peer.destroy()}catch(e){}
+  P=null;ls('pz-role',null);document.body.setAttribute('data-s','ready');
+  show('vJoin');if(msg)$('jErr').textContent=msg;
+}
+$('pLeave').onclick=function(){if(confirm('¿Salir de la sala?'))leavePlayer('');};
+
+function pState(){
+  var S=P.S,me=null,idx=-1,i;
+  for(i=0;i<S.players.length;i++)if(S.players[i].id===myId)me=S.players[i];
+  for(i=0;i<S.queue.length;i++)if(S.queue[i].id===myId)idx=i;
+  if(!me)return {s:'off'};
+  if(idx===0)return {s:'first',me:me};
+  if(idx>0)return {s:'queued',me:me,idx:idx};
+  if(S.locked.indexOf(myId)>=0)return {s:'locked',me:me};
+  if(!S.open)return {s:'closed',me:me};
+  return {s:'ready',me:me};
+}
+function renderPlayer(){
+  if(!P||!P.S)return;
+  var S=P.S,st=pState(),b=$('buzz'),m=$('pMsg');
+  document.body.setAttribute('data-s',st.s);
+  if(st.me)$('pPts').textContent='· '+st.me.score+' pts';
+  if(st.s==='first'){b.textContent='¡RESPONDÉ!';m.innerHTML='<b>Te toca a vos.</b> Respondé en voz alta.';if(P.lastIdx!==0)vib([120,60,120,60,200]);}
+  else if(st.s==='queued'){b.textContent='#'+(st.idx+1);m.innerHTML='Estás <b>'+(st.idx+1)+'º</b> en la fila. Si los de adelante fallan, te toca.';}
+  else if(st.s==='locked'){b.textContent='✕';m.textContent='Fallaste esta pregunta. Esperá la próxima.';}
+  else if(st.s==='closed'){b.textContent='ESPERÁ';m.textContent='Pulsadores bloqueados: el anfitrión está leyendo la pregunta.';}
+  else if(st.s==='off'){b.textContent='…';m.textContent='Entrando a la sala…';}
+  else{
+    b.textContent='PULSAR';
+    if(S.queue.length){
+      var f=null;for(var k=0;k<S.players.length;k++)if(S.players[k].id===S.queue[0].id)f=S.players[k];
+      m.innerHTML='';m.appendChild(document.createTextNode((f?f.name:'Alguien')+' está respondiendo. '));
+      var bb=document.createElement('b');bb.textContent='¡Pulsá para anotarte en la fila!';m.appendChild(bb);
+    }else m.textContent='Pregunta '+S.round+' · ¡Listo para pulsar!';
+  }
+  P.lastIdx=st.s==='first'?0:(st.s==='queued'?st.idx:-1);
+  var bd=$('pBoard');bd.innerHTML='';
+  S.players.slice().sort(function(a,b){return b.score-a.score}).slice(0,8).forEach(function(p,i){
+    var d=document.createElement('div');d.className='row'+(p.id===myId?' me':'');
+    var a=document.createElement('span');a.textContent=(i+1)+'. '+p.name;
+    var c=document.createElement('span');c.textContent=p.score;d.appendChild(a);d.appendChild(c);bd.appendChild(d);
+  });
+}
+function buzz(){
+  if(!P||!P.S||!P.conn||!P.conn.open)return;
+  if(pState().s!=='ready')return;
+  vib(40);$('buzz').classList.add('pressed');setTimeout(function(){$('buzz').classList.remove('pressed')},150);
+  try{P.conn.send({t:'buzz'})}catch(e){}
+}
+$('buzz').addEventListener('pointerdown',function(e){e.preventDefault();buzz();});
+document.addEventListener('keydown',function(e){if(e.code==='Space'&&P){e.preventDefault();buzz();}});
+
+/* =====================================================
+   Navegación
+   ===================================================== */
+function goJoin(code){show('vJoin');$('jErr').textContent='';$('jCode').value=code||ls('pz-code')||'';$('jName').value=ls('pz-name')||'';
+  ($('jCode').value?$('jName'):$('jCode')).focus();}
+$('goHost').onclick=function(){
+  var old=loadHostState();
+  if(old&&old.players.length&&confirm('Tenés una sala anterior ('+old.code+') con '+old.players.length+' jugadores. ¿Seguir con esa?\n\nAceptar = seguir · Cancelar = sala nueva'))startHost(false);
+  else startHost(true);
+};
+$('goJoin').onclick=function(){goJoin('');};
+$('jBack').onclick=function(){history.replaceState(null,'',baseUrl()+(params.get('peerhost')?'?peerhost='+params.get('peerhost')+'&peerport='+(params.get('peerport')||9000):''));show('vHome');};
+function submitJoin(){
+  var code=$('jCode').value.trim().toUpperCase().replace(/[^A-Z]/g,''),name=$('jName').value.trim();
+  if(code.length!==4){$('jErr').textContent='El código tiene 4 letras.';$('jCode').focus();return;}
+  if(!name){$('jErr').textContent='Poné tu nombre.';$('jName').focus();return;}
+  startPlayer(code,name.slice(0,20));
+}
+$('jGo').onclick=submitJoin;
+$('jName').onkeydown=$('jCode').onkeydown=function(e){if(e.key==='Enter')submitJoin();};
+
+if(typeof Peer==='undefined'){show('vHome');toast('No se pudo cargar la app. Revisá la conexión a internet y recargá.',8000);return;}
+
+var sala=(params.get('sala')||'').toUpperCase();
+var role=ls('pz-role');
+if(sala){
+  if(role==='player'&&ls('pz-code')===sala&&ls('pz-name'))startPlayer(sala,ls('pz-name'));
+  else goJoin(sala);
+}else if(role==='host'&&loadHostState())startHost(false);
+else if(role==='player'&&ls('pz-code')&&ls('pz-name'))startPlayer(ls('pz-code'),ls('pz-name'));
+else show('vHome');
+})();
+</script>
+</body>
+</html>

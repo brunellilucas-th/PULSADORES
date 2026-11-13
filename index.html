@@ -91,6 +91,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px;letter-spacing:.0
 details summary::after{content:" ▾"}
 details[open] summary{margin-bottom:10px}
 
+/* ---------- Actualizar ---------- */
+.upd{margin-top:28px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}
+.upd button{width:100%;font-size:17px}
+.upd button.new{background:var(--blue);animation:pulse 1.2s infinite}
+.ver{color:var(--mut);font-size:13px}
+
 /* ---------- Invitar ---------- */
 #invite{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:8;padding:16px}
 #invite.on{display:flex}
@@ -110,6 +116,10 @@ details[open] summary{margin-bottom:10px}
   <p class="sub">Cada celular es un pulsador. El que pulsa primero responde; si se equivoca, le toca al siguiente.</p>
   <button class="red big" id="goHost">Crear sala (soy el anfitrión)</button>
   <button class="neu big" id="goJoin">Unirme a una sala</button>
+  <div class="upd">
+    <button class="neu" id="updHome">⟳ Actualizar app</button>
+    <div class="ver" id="verHome"></div>
+  </div>
 </section>
 
 <!-- Unirse -->
@@ -167,6 +177,10 @@ details[open] summary{margin-bottom:10px}
       <button class="neu" id="bReset" style="width:100%;margin-top:6px">Poner puntajes en 0</button>
       <button class="neu" id="bClose" style="width:100%;margin-top:8px">Cerrar sala y empezar de cero</button>
     </details>
+  </div>
+  <div class="upd" style="margin-top:0">
+    <button class="neu" id="updHost">⟳ Actualizar app</button>
+    <div class="ver" id="verHost"></div>
   </div>
 </section>
 
@@ -484,6 +498,43 @@ function buzz(){
 }
 $('buzz').addEventListener('pointerdown',function(e){e.preventDefault();buzz();});
 document.addEventListener('keydown',function(e){if(e.code==='Space'&&P){e.preventDefault();buzz();}});
+
+/* =====================================================
+   Actualizar app
+   Para publicar una versión nueva: subir APP_VERSION acá
+   y el mismo número en version.json
+   ===================================================== */
+var APP_VERSION='2';
+var FILES=['./','index.html','peerjs.min.js','qrcode.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+var newVersion=null;
+function setVerLabels(){
+  ['Home','Host'].forEach(function(k){
+    var b=$('upd'+k),v=$('ver'+k);
+    v.textContent='Versión '+APP_VERSION+(newVersion?' · hay una nueva: versión '+newVersion:'');
+    b.textContent=newVersion?'⟳ Hay una actualización: tocá para instalarla':'⟳ Actualizar app';
+    b.classList.toggle('new',!!newVersion);
+  });
+}
+function fetchVersion(){
+  return fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){return String(j.v);});
+}
+function installUpdate(){
+  toast('Actualizando…',10000);
+  Promise.all(FILES.map(function(f){return fetch(f,{cache:'reload'}).catch(function(){});}))
+    .then(function(){location.reload();});
+}
+function updateClick(){
+  toast('Buscando actualizaciones…');
+  fetchVersion().then(function(v){
+    if(v!==APP_VERSION){newVersion=v;setVerLabels();installUpdate();}
+    else{newVersion=null;setVerLabels();toast('Ya tenés la última versión ('+APP_VERSION+').');}
+  }).catch(function(){toast('No pude buscar actualizaciones. Revisá la conexión a internet.');});
+}
+$('updHome').onclick=updateClick;
+$('updHost').onclick=updateClick;
+setVerLabels();
+// Al abrir la app, revisa sola si hay versión nueva y avisa (no se recarga sola para no cortar un juego)
+fetchVersion().then(function(v){if(v!==APP_VERSION){newVersion=v;setVerLabels();}}).catch(function(){});
 
 /* =====================================================
    Navegación

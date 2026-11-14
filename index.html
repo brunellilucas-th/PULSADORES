@@ -108,6 +108,15 @@ details[open] summary{margin-bottom:10px}
 #pTimer.low{color:var(--red)}
 #pTimer.paused{color:var(--amber);font-size:22px}
 
+/* ---------- Orden de pulsado en el celular ---------- */
+#pOrder{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+#pOrder .ot{color:var(--mut);font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;margin-bottom:4px}
+#pOrder .orow{display:flex;justify-content:space-between;padding:4px 2px;font-size:17px}
+#pOrder .orow span:last-child{color:var(--mut);font-size:14px}
+#pOrder .orow.me{font-weight:800}
+#pOrder .orow.cur{color:var(--green)} #pOrder .orow.cur span:last-child{color:var(--green)}
+#pOrder .orow.fail{color:var(--mut);text-decoration:line-through}
+
 /* ---------- Ronda Hijodebu ---------- */
 .hdb{background:#7b2cbf}
 .wide{width:100%;margin-top:10px}
@@ -187,6 +196,7 @@ body.voting #buzz,body.voting #pTimer{display:none}
     <button id="buzz">PULSAR</button>
     <div id="pTimer"></div>
     <div id="pMsg"></div>
+    <div id="pOrder"></div>
     <div id="pBoard"></div>
   </div>
   <div style="text-align:center;padding-bottom:10px"><button class="link" id="pLeave">Salir de la sala</button></div>
@@ -201,6 +211,8 @@ body.voting #buzz,body.voting #pTimer{display:none}
   <div class="card">
     <div id="hRound"><b id="hRoundN">Pregunta 1</b><span class="pill on" id="hOpen">● Habilitados</span></div>
     <div id="hNow"><span class="lbl">Esperando que alguien pulse…</span></div>
+    <button class="ok big wide" id="bGo">▶ Leí la pregunta: empezar tiempo</button>
+    <button class="neu wide" id="bForce">Seguir sin esperar a los que faltan</button>
     <div class="grid2" style="margin-top:10px">
       <button class="ok big" id="bOk">✓ Correcta</button>
       <button class="red big" id="bBad">✕ Incorrecta</button>
@@ -316,7 +328,9 @@ function startHost(fresh){
   st.settings=Object.assign({points:1,penalty:0,secs:10,spSecs:3,spPts:10,hdbSecs:3},st.settings);
   if(st.special===undefined){st.special=false;st.tEnd=null;st.tPaused=null;}
   if(!st.hdb)st.hdb={enabled:false,vote:null,result:null,round:null};
-  H={st:st,peer:null,conns:new Map(),prevQ:st.queue.length,tries:0};
+  // Fases de cada pregunta: 'buzzing' (pulsan todos) → 'ready' (le toca a alguien, falta leer la pregunta) → 'running' (corre su tiempo) → 'done'
+  if(!st.phase)st.phase=st.queue.length?'ready':'buzzing';
+  H={st:st,peer:null,conns:new Map(),prevQ:st.queue.length,tries:0,seen:{},onSig:''};
   ls('pz-role','host');
   $('hCode').textContent=st.code;
   openRoom();
@@ -331,7 +345,7 @@ function openRoom(){
   p.on('connection',function(c){
     c.on('open',function(){H.conns.set(c,null);});
     c.on('data',function(m){onHostMsg(c,m);});
-    c.on('close',function(){H.conns.delete(c);broadcast();});
+    c.on('close',function(){H.conns.delete(c);if(checkAllIn())saveHost();broadcast();});
     c.on('error',function(){H.conns.delete(c);});
   });
   p.on('disconnected',function(){setHStatus('Reconectando…',false);setTimeout(function(){if(p===H.peer&&!p.destroyed)try{p.reconnect()}catch(e){}},1500);});
@@ -348,7 +362,7 @@ function openRoom(){
   });
 }
 function setHStatus(t,ok){
-  var n=0;H.conns.forEach(function(v){if(v)n++;});
+  var n=onlineIds().length;
   $('hStatus').textContent=ok?('● Sala abierta · '+n+' conectado'+(n===1?'':'s')):t;
   $('hStatus').className=ok?'':'off';
   H.ok=ok;
@@ -357,6 +371,8 @@ function player(id){for(var i=0;i<H.st.players.length;i++)if(H.st.players[i].id=
 function onHostMsg(c,m){
   if(!m||typeof m!=='object')return;
   var st=H.st;
+  var sid=m.t==='hello'?String(m.id||''):H.conns.get(c);if(sid)H.seen[sid]=Date.now();
+  if(m.t==='ping')return;
   if(m.t==='hello'){
     var id=String(m.id||'').slice(0,64),name=String(m.name||'').trim().slice(0,20);
     if(!id||!name)return;
@@ -367,10 +383,10 @@ function onHostMsg(c,m){
     commit();
   }else if(m.t==='buzz'){
     var pid=H.conns.get(c);var t=Date.now();
-    if(!pid||!st.open||st.hdb.round||st.hdb.vote||!player(pid)||st.locked.indexOf(pid)>=0||st.queue.some(function(q){return q.id===pid}))return;
+    if(!pid||!st.open||st.phase!=='buzzing'||st.hdb.round||st.hdb.vote||!player(pid)||st.locked.indexOf(pid)>=0||st.queue.some(function(q){return q.id===pid}))return;
     if(!st.firstT)st.firstT=t;
     st.queue.push({id:pid,t:t});
-    if(st.queue.length===1)startTimer();
+    checkAllIn();
     commit();
   }else if(m.t==='vote'){
     var vid=H.conns.get(c);
@@ -415,9 +431,9 @@ function hdbAnswer(ok){
   commit();
 }
 function snapshot(){
-  var online={};H.conns.forEach(function(v){if(v)online[v]=1;});
+  var online={};onlineIds().forEach(function(id){online[id]=1;});
   var s=H.st;
-  return {t:'state',code:s.code,open:s.open,round:s.round,firstT:s.firstT,queue:s.queue,locked:s.locked,
+  return {t:'state',code:s.code,open:s.open,round:s.round,firstT:s.firstT,queue:s.queue,locked:s.locked,phase:s.phase,need:onlineIds().length,
     special:s.special,spPts:s.settings.spPts,secs:curSecs(),
     hdb:{enabled:s.hdb.enabled,vote:s.hdb.vote,result:s.hdb.result,round:s.hdb.round,secs:s.settings.hdbSecs},tLeft:s.tEnd?Math.max(0,s.tEnd-Date.now()):null,tPaused:s.tPaused,
     players:s.players.map(function(p){return {id:p.id,name:p.name,score:p.score,online:!!online[p.id]}})};
@@ -428,14 +444,31 @@ function broadcast(){
   renderHost();
 }
 function commit(){saveHost();broadcast();}
-function newQuestion(){var s=H.st;s.queue=[];s.locked=[];s.firstT=null;s.open=true;s.round++;s.special=false;s.tEnd=null;s.tPaused=null;}
+function newQuestion(){var s=H.st;s.queue=[];s.locked=[];s.firstT=null;s.open=true;s.round++;s.special=false;s.tEnd=null;s.tPaused=null;s.phase='buzzing';}
+
+/* ---- Orden de pulsado: se espera a que pulsen todos ---- */
+// Jugadores conectados ahora (los desconectados no frenan la pregunta)
+function onlineIds(){var o={},s=H.st,now=Date.now();H.conns.forEach(function(v){if(v&&now-(H.seen[v]||0)<6000)o[v]=1;});return s.players.filter(function(p){return o[p.id]}).map(function(p){return p.id});}
+function missingIds(){var s=H.st;return onlineIds().filter(function(id){return !s.queue.some(function(q){return q.id===id});});}
+// Si ya pulsaron todos los conectados, se cierra el orden y le toca al primero
+function checkAllIn(){
+  var s=H.st;if(s.phase!=='buzzing'||!s.queue.length||missingIds().length)return false;
+  nextTurn();beep(660,.12);setTimeout(function(){beep(990,.25)},130);vib([100,50,100]);return true;
+}
+// Le toca al primero de la fila: espera a que el anfitrión lea la pregunta
+function nextTurn(){var s=H.st;s.tEnd=null;s.tPaused=null;s.phase=s.queue.length?'ready':'done';}
+
+setInterval(function(){
+  if(!H)return;var sig=onlineIds().join(',');
+  if(sig!==H.onSig){H.onSig=sig;checkAllIn();commit();}
+},1000);
 
 /* ---- Tiempo para responder ---- */
 function curSecs(){var s=H.st.settings;return hdbActive()?s.hdbSecs:(H.st.special?s.spSecs:s.secs);}
 function curPts(){var s=H.st.settings;return H.st.special?s.spPts:s.points;}
-// Arranca la cuenta regresiva para el que está primero en la fila
-function startTimer(){var s=H.st,sec=curSecs();s.tPaused=null;s.tEnd=(s.queue.length&&sec>0)?Date.now()+sec*1000:null;}
-function doWrong(){var s=H.st,f=s.queue.shift();if(!f)return;var p=player(f.id);if(p)p.score-=s.settings.penalty;s.locked.push(f.id);startTimer();commit();}
+// Arranca la cuenta regresiva del que responde (cuando el anfitrión ya leyó la pregunta)
+function startTimer(){var s=H.st,sec=curSecs();s.tPaused=null;s.tEnd=(s.queue.length&&sec>0)?Date.now()+sec*1000:null;s.phase=s.queue.length?'running':s.phase;}
+function doWrong(){var s=H.st,f=s.queue.shift();if(!f)return;var p=player(f.id);if(p)p.score-=s.settings.penalty;s.locked.push(f.id);nextTurn();commit();}
 function fmtSecs(ms){var x=ms/1000;return (x<10?(Math.ceil(x*10)/10).toFixed(1):String(Math.ceil(x))).replace('.',',');}
 setInterval(function(){
   if(!H)return;var s=H.st;
@@ -472,11 +505,14 @@ $('bHdbVote').onclick=function(){var h=H.st.hdb;
   h.vote={votes:{}};h.result=null;h.enabled=false;commit();};
 $('bHdbClose').onclick=function(){resolveVote();commit();};
 $('bHdbStart').onclick=hdbStart;
-$('bOk').onclick=function(){var s=H.st,f=s.queue[0];if(!f)return;var p=player(f.id);if(p)p.score+=curPts();newQuestion();commit();beep(880,.15);setTimeout(function(){beep(1320,.25)},140);};
-$('bBad').onclick=function(){if(!H.st.queue.length)return;doWrong();beep(160,.45);};
+$('bGo').onclick=function(){var s=H.st;if(s.phase!=='ready'||!s.queue.length)return;startTimer();commit();beep(1046,.12);};
+$('bForce').onclick=function(){var s=H.st;if(s.phase!=='buzzing'||!s.queue.length)return;
+  if(!confirm('¿Seguir sin esperar? Los que no pulsaron no juegan esta pregunta.'))return;nextTurn();commit();};
+$('bOk').onclick=function(){var s=H.st,f=s.queue[0];if(!f||s.phase==='buzzing')return;var p=player(f.id);if(p)p.score+=curPts();newQuestion();commit();beep(880,.15);setTimeout(function(){beep(1320,.25)},140);};
+$('bBad').onclick=function(){if(!H.st.queue.length||H.st.phase==='buzzing')return;doWrong();beep(160,.45);};
 $('bNext').onclick=function(){newQuestion();commit();};
 $('bToggle').onclick=function(){H.st.open=!H.st.open;commit();};
-$('bSpecial').onclick=function(){var s=H.st;s.special=!s.special;if(s.queue.length)startTimer();commit();if(s.special){beep(988,.12);setTimeout(function(){beep(1319,.12)},120);setTimeout(function(){beep(1760,.2)},240);}};
+$('bSpecial').onclick=function(){var s=H.st;s.special=!s.special;if(s.phase==='running')startTimer();commit();if(s.special){beep(988,.12);setTimeout(function(){beep(1319,.12)},120);setTimeout(function(){beep(1760,.2)},240);}};
 // Configuración: acepta "1,5" o "1.5"
 Array.prototype.forEach.call(document.querySelectorAll('input[data-k]'),function(inp){
   inp.onchange=function(){
@@ -501,20 +537,33 @@ function renderHost(){
   var nm=function(id){var p=player(id);return p?p.name:'?';};
   var now=$('hNow');now.innerHTML='';
   if(s.special){var sp=document.createElement('span');sp.className='spTag';sp.textContent='⭐ EVENTO ESPECIAL · '+s.settings.spPts+' pts · '+fmtSecs(s.settings.spSecs*1000)+' s';now.appendChild(sp);}
-  if(s.queue.length){
+  var miss=missingIds(),need=onlineIds().length;
+  if(s.phase==='buzzing'){
+    now.className=s.special?'sp':'';
+    if(!s.open)now.appendChild(el('span','lbl','Pulsadores bloqueados'));
+    else{
+      now.appendChild(el('span','lbl','Esperando que pulsen todos'));
+      now.appendChild(el('span','who',s.queue.length+' de '+Math.max(need,s.queue.length)));
+      if(miss.length)now.appendChild(el('span','lbl','Faltan: '+miss.map(nm).join(', ')));
+    }
+  }else if(s.queue.length){
     now.className='active'+(s.special?' sp':'');
-    var a=document.createElement('span');a.className='lbl';a.textContent='Responde';
-    var w=document.createElement('span');w.className='who';w.textContent=nm(s.queue[0].id);
-    now.appendChild(a);now.appendChild(w);
-    var tm=document.createElement('div');tm.id='hTimer';now.appendChild(tm);
-    if(s.queue.length>1){var n=document.createElement('span');n.className='lbl';n.style.marginTop='6px';n.textContent='Siguiente: '+nm(s.queue[1].id);now.appendChild(n);}
+    now.appendChild(el('span','lbl','Responde'));
+    now.appendChild(el('span','who',nm(s.queue[0].id)));
+    if(s.phase==='ready'){
+      var sec=curSecs();
+      now.appendChild(el('span','lbl',sec>0?'Leé la pregunta y tocá ▶ para que empiece a correr su tiempo':'Leé la pregunta (sin límite de tiempo)'));
+    }else{var tm=el('div');tm.id='hTimer';now.appendChild(tm);}
+    if(s.queue.length>1){var n=el('span','lbl','Siguiente: '+nm(s.queue[1].id));n.style.marginTop='6px';now.appendChild(n);}
   }else{
     now.className=s.special?'sp':'';
-    var e=document.createElement('span');e.className='lbl';
-    e.textContent=s.locked.length?'Nadie más en la fila. Los demás todavía pueden pulsar.':(s.open?'Esperando que alguien pulse…':'Pulsadores bloqueados');
-    now.appendChild(e);
+    now.appendChild(el('span','lbl','Nadie acertó. Tocá "Nueva pregunta".'));
   }
-  $('bOk').disabled=$('bBad').disabled=!s.queue.length;
+  var vis2=function(id,on){$(id).style.display=on?'':'none';};
+  vis2('bGo',s.phase==='ready'&&s.queue.length>0&&curSecs()>0);
+  $('bGo').textContent='▶ Leí la pregunta: empezar '+fmtSecs(curSecs()*1000)+' s';
+  vis2('bForce',s.phase==='buzzing'&&s.queue.length>0&&miss.length>0);
+  $('bOk').disabled=$('bBad').disabled=!s.queue.length||s.phase==='buzzing';
   renderHdbHost(nm);
   var q=$('hQueue');q.innerHTML='';
   s.queue.forEach(function(it,i){
@@ -527,7 +576,7 @@ function renderHost(){
   $('hLocked').textContent=s.locked.length?'Ya fallaron: '+s.locked.map(nm).join(', '):'';
   if(s.queue.length>H.prevQ){if(!H.prevQ){beep(660,.35);vib(200);}else vib(40);}
   H.prevQ=s.queue.length;
-  var online={};H.conns.forEach(function(v){if(v)online[v]=1;});
+  var online={};onlineIds().forEach(function(id){online[id]=1;});
   var pl=$('hPlayers');pl.innerHTML='';
   s.players.slice().sort(function(a,b){return b.score-a.score}).forEach(function(p){
     var r=document.createElement('div');r.className='pl';
@@ -540,7 +589,8 @@ function renderHost(){
     x.onclick=function(){if(!confirm('¿Quitar a '+p.name+'?'))return;
       var wasHead=s.queue.length&&s.queue[0].id===p.id;
       s.players=s.players.filter(function(o){return o.id!==p.id});s.queue=s.queue.filter(function(o){return o.id!==p.id});
-      if(wasHead)startTimer();
+      if(wasHead&&s.phase!=='buzzing')nextTurn();
+      checkAllIn();
       s.locked=s.locked.filter(function(o){return o!==p.id});
       if(s.hdb.vote){delete s.hdb.vote.votes[p.id];if(s.players.length&&s.players.every(function(o){return s.hdb.vote.votes[o.id];}))resolveVote();}
       var r=s.hdb.round;
@@ -565,6 +615,7 @@ function renderHdbHost(nm){
   var s=H.st,h=s.hdb,r=h.round,vis=function(id,on){$(id).style.display=on?'':'none';};
   // --- Tarjeta principal durante la ronda ---
   ['bNext','bToggle','bSpecial'].forEach(function(id){vis(id,!r);});
+  if(r){vis('bGo',false);vis('bForce',false);}
   vis('bHdbGo',!!(r&&!r.done&&r.phase==='ready'));
   vis('bHdbEnd',!!r);
   if(r){
@@ -693,11 +744,30 @@ function pState(){
   for(i=0;i<S.players.length;i++)if(S.players[i].id===myId)me=S.players[i];
   for(i=0;i<S.queue.length;i++)if(S.queue[i].id===myId)idx=i;
   if(!me)return {s:'off'};
+  if(S.phase==='buzzing'){
+    if(idx>=0)return {s:'queued',me:me,idx:idx,pressed:true};
+    if(!S.open)return {s:'closed',me:me};
+    return {s:'ready',me:me};
+  }
   if(idx===0)return {s:'first',me:me};
   if(idx>0)return {s:'queued',me:me,idx:idx};
   if(S.locked.indexOf(myId)>=0)return {s:'locked',me:me};
-  if(!S.open)return {s:'closed',me:me};
-  return {s:'ready',me:me};
+  return {s:'out',me:me};
+}
+// Lista con el orden de pulsado (los que ya fallaron, el que responde y los que siguen)
+function renderPOrder(){
+  var S=P.S,o=$('pOrder');o.innerHTML='';
+  var ids=S.phase==='buzzing'?S.queue.map(function(q){return q.id}):S.locked.concat(S.queue.map(function(q){return q.id}));
+  if(!ids.length||(S.hdb&&(S.hdb.round||S.hdb.vote))){o.style.display='none';return;}
+  o.style.display='';
+  o.appendChild(el('div','ot',S.phase==='buzzing'?'Pulsaron hasta ahora':'Orden de pulsado'));
+  ids.forEach(function(id,i){
+    var failed=S.locked.indexOf(id)>=0,cur=S.phase!=='buzzing'&&S.queue.length&&S.queue[0].id===id;
+    var r=el('div','orow'+(id===myId?' me':'')+(failed?' fail':'')+(cur?' cur':''));
+    r.appendChild(el('span',null,(i+1)+'º  '+pName(id)));
+    r.appendChild(el('span',null,failed?'✕':cur?'responde':''));
+    o.appendChild(r);
+  });
 }
 function pName(id){var S=P.S;for(var i=0;i<S.players.length;i++)if(S.players[i].id===id)return S.players[i].name;return '?';}
 function renderPBoard(){
@@ -755,22 +825,29 @@ function renderPlayer(){
   if(!P||!P.S)return;
   var S=P.S,st=pState(),b=$('buzz'),m=$('pMsg');
   if(st.me)$('pPts').textContent='· '+st.me.score+' pts';
+  renderPOrder();
   if(st.s!=='off'&&renderPlayerHdb(st)){
     $('pSpecial').classList.remove('on');renderPTimer();renderPBoard();P.lastIdx=-1;return;
   }
-  document.body.setAttribute('data-s',st.s);
-  if(st.s==='first'){b.textContent='¡RESPONDÉ!';m.innerHTML='<b>Te toca a vos.</b> Respondé en voz alta.';if(P.lastIdx!==0)vib([120,60,120,60,200]);}
-  else if(st.s==='queued'){b.textContent='#'+(st.idx+1);m.innerHTML='Estás <b>'+(st.idx+1)+'º</b> en la fila. Si los de adelante fallan, te toca.';}
+  document.body.setAttribute('data-s',st.s==='out'?'closed':st.s);
+  var k=S.queue.length,need=Math.max(S.need||0,k),curName=k?pName(S.queue[0].id):'';
+  if(st.s==='first'){
+    if(S.phase==='running'){b.textContent='¡RESPONDÉ!';m.innerHTML='<b>Te toca a vos.</b> Respondé antes de que se acabe el tiempo.';}
+    else{b.textContent='¡TE TOCA!';m.innerHTML='<b>Respondés vos.</b> Escuchá la pregunta: tu tiempo arranca cuando el anfitrión termina de leerla.';}
+    if(P.lastIdx!==0)vib([120,60,120,60,200]);
+  }
+  else if(st.s==='queued'&&st.pressed){b.textContent='#'+(st.idx+1);m.innerHTML='Pulsaste <b>'+(st.idx+1)+'º</b>. Esperando que pulsen todos ('+k+' de '+need+')…';}
+  else if(st.s==='queued'){b.textContent='#'+(st.idx+1);m.innerHTML='';m.appendChild(document.createTextNode('Responde '+curName+'. Vos sos el '));
+    var bq=document.createElement('b');bq.textContent=(st.idx+1)+'º';m.appendChild(bq);m.appendChild(document.createTextNode(': si fallan los de adelante, te toca.'));}
   else if(st.s==='locked'){b.textContent='✕';m.textContent='Fallaste esta pregunta. Esperá la próxima.';}
-  else if(st.s==='closed'){b.textContent='ESPERÁ';m.textContent='Pulsadores bloqueados: el anfitrión está leyendo la pregunta.';}
+  else if(st.s==='out'){b.textContent='ESPERÁ';m.textContent=k?('Responde '+curName+'. Esta vez no pulsaste: esperá la próxima.'):'Nadie acertó. Esperá la próxima pregunta.';}
+  else if(st.s==='closed'){b.textContent='ESPERÁ';m.textContent='Pulsadores bloqueados: el anfitrión todavía no habilitó la pregunta.';}
   else if(st.s==='off'){b.textContent='…';m.textContent='Entrando a la sala…';}
   else{
     b.textContent='PULSAR';
-    if(S.queue.length){
-      var f=null;for(var k=0;k<S.players.length;k++)if(S.players[k].id===S.queue[0].id)f=S.players[k];
-      m.innerHTML='';m.appendChild(document.createTextNode((f?f.name:'Alguien')+' está respondiendo. '));
-      var bb=document.createElement('b');bb.textContent='¡Pulsá para anotarte en la fila!';m.appendChild(bb);
-    }else m.textContent='Pregunta '+S.round+' · ¡Listo para pulsar!';
+    m.innerHTML='';m.appendChild(document.createTextNode('Pregunta '+S.round+' · '));
+    var bb=document.createElement('b');bb.textContent='¡Pulsá!';m.appendChild(bb);
+    m.appendChild(document.createTextNode(k?' Ya pulsaron '+k+' de '+need+'.':' El orden de pulsado define quién responde primero.'));
   }
   P.lastIdx=st.s==='first'?0:(st.s==='queued'?st.idx:-1);
   var spb=$('pSpecial');spb.classList.toggle('on',!!S.special);
@@ -790,6 +867,7 @@ function renderPTimer(){
   else{el.textContent='';el.className='';}
 }
 setInterval(function(){if(P&&P.S)renderPTimer();},100);
+setInterval(function(){if(P&&P.conn&&P.conn.open){try{P.conn.send({t:'ping'})}catch(e){}}},2000);
 function buzz(){
   if(!P||!P.S||!P.conn||!P.conn.open)return;
   if(pState().s!=='ready'||(P.S.hdb&&(P.S.hdb.round||P.S.hdb.vote)))return;
@@ -804,7 +882,7 @@ document.addEventListener('keydown',function(e){if(e.code==='Space'&&P){e.preven
    Para publicar una versión nueva: subir APP_VERSION acá
    y el mismo número en version.json
    ===================================================== */
-var APP_VERSION='4';
+var APP_VERSION='5';
 var FILES=['./','index.html','peerjs.min.js','qrcode.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 var newVersion=null;
 function setVerLabels(){

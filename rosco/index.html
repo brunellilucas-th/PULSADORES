@@ -36,11 +36,19 @@ table{width:100%;border-collapse:collapse}
 td{padding:4px 4px;vertical-align:middle}
 td.l{width:46px}
 .lb{display:inline-flex;width:36px;height:36px;border-radius:50%;background:var(--pend);align-items:center;justify-content:center;font-weight:800}
-td.t{width:120px} td.t select{width:100%}
+td.t{width:150px} td.t select{width:100%}
 td.d input{width:100%} td.a{width:200px} td.a input{width:100%}
 tr.empty .lb{background:#3a3164;color:var(--mut)}
 .green{background:var(--ok)} .red{background:var(--bad)} .violet{background:var(--pend)} .blue{background:var(--blue)} .gold{background:var(--cur);color:#221a00}
 
+/* nivel */
+.lvls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:700px){.lvls{grid-template-columns:repeat(2,1fr)}}
+.lvls button{padding:16px 10px;font-size:18px;background:var(--card2);border:2px solid var(--line)}
+.lvls button small{display:block;font-weight:500;font-size:12px;color:var(--mut);margin-top:4px}
+.lvls button.on{border-color:var(--cur);background:#3a2f12;color:var(--cur)}
+.lvls button.on small{color:#e9d48f}
+#lvlInfo{margin-top:12px}
 /* juego */
 .score{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:14px}
 .sc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -113,6 +121,16 @@ body.tv{overflow:hidden;cursor:default;
   <!-- Configuración -->
   <section id="setup">
     <div class="card">
+      <h2>Nivel</h2>
+      <div class="lvls" id="lvls">
+        <button data-l="facil">Fácil<small>palabras de todos los días</small></button>
+        <button data-l="intermedio">Intermedio<small>cultura general</small></button>
+        <button data-l="avanzado">Avanzado<small>historia, arte y ciencia</small></button>
+        <button data-l="dificil">Difícil<small>vocabulario poco común</small></button>
+      </div>
+      <div class="row" id="lvlInfo"><span class="hint" id="lvlTxt"></span><button id="bReroll">🔀 Sortear otros roscos del mismo nivel</button></div>
+    </div>
+    <div class="card">
       <h2>Participantes</h2>
       <div class="row">
         <label>Cantidad <select id="nPlayers"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
@@ -128,7 +146,6 @@ body.tv{overflow:hidden;cursor:default;
       </div>
       <table id="tbl"></table>
       <div class="row" style="margin-top:14px">
-        <button id="bExample">Cargar rosco de ejemplo</button>
         <button id="bPasteToggle">Pegar definiciones desde texto</button>
         <button id="bClear">Vaciar este rosco</button>
       </div>
@@ -169,7 +186,7 @@ body.tv{overflow:hidden;cursor:default;
 
 <!-- ======================= PANTALLA DE LA TV ======================= -->
 <div id="tv" class="hidden">
-  <div id="tvHead">EL <span>ROSCO</span></div>
+  <div id="tvHead">EL <span>ROSCO</span><span id="tvLvl" style="color:#cfc6ff"></span></div>
   <div id="tvRoscos"></div>
   <div id="tvBanner"></div>
   <div id="tvEnd"><div class="t1">GANADOR</div><div class="t2" id="tvWin"></div><div class="t3" id="tvRes"></div></div>
@@ -178,6 +195,7 @@ body.tv{overflow:hidden;cursor:default;
   <div id="tvSound">🔊 Hacé clic acá para activar el sonido</div>
 </div>
 
+<script src="bank.js"></script>
 <script>
 (function(){
 'use strict';
@@ -227,7 +245,7 @@ if(IS_TV){
   function send(m){try{if(window.opener)window.opener.postMessage(m,'*');}catch(e){} if(bc)bc.postMessage(m);}
   function onMsg(m){
     if(!m||typeof m!=='object')return;
-    if(m.type==='state'){S=m.state;recv=Date.now()-(m.age||0);$('tvWait').style.display='none';render();}
+    if(m.type==='state'){S=m.state;recv=Date.now()-(m.age||0);$('tvWait').style.display='none';$('tvLvl').textContent=S.level?' · '+S.level.toUpperCase():'';render();}
     else if(m.type==='event'&&m.id!==lastEv){lastEv=m.id;onEvent(m);}
   }
   window.addEventListener('message',function(e){if(e.origin===location.origin||e.origin==='null')onMsg(e.data);});
@@ -292,16 +310,37 @@ while(st.roscos.length<4)st.roscos.push(blankRosco(st.roscos.length));
 var hist=[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
 
-/* ---------- Roscos de ejemplo ---------- */
-var EX=[
- [['empieza','Fruta tropical de cáscara rugosa y con una corona de hojas','ANANÁ'],['empieza','Embarcación pequeña, sin cubierta, que se mueve con remos','BOTE'],['empieza','Animal rumiante con joroba que vive en el desierto','CAMELLO'],['empieza','Período de 24 horas','DÍA'],['empieza','Mamífero enorme con trompa y colmillos de marfil','ELEFANTE'],['empieza','Deporte de once jugadores que se juega con una pelota y los pies','FÚTBOL'],['empieza','Felino doméstico que maúlla','GATO'],['empieza','Electrodoméstico que mantiene fríos los alimentos','HELADERA'],['empieza','Porción de tierra rodeada de agua por todas partes','ISLA'],['empieza','Producto que hace espuma y se usa para lavarse las manos','JABÓN'],['empieza','Satélite natural de la Tierra','LUNA'],['empieza','Mueble con tablero y patas sobre el que se come','MESA'],['empieza','Agua helada que cae del cielo en copos','NIEVE'],['empieza','Ave corredora sudamericana parecida al avestruz','ÑANDÚ'],['empieza','Gran masa de agua salada que cubre la mayor parte del planeta','OCÉANO'],['empieza','Ave de colores que puede imitar la voz humana','PAPAGAYO'],['empieza','Alimento que se obtiene cuajando la leche','QUESO'],['empieza','Objeto que se lleva en la muñeca para saber la hora','RELOJ'],['empieza','Estrella alrededor de la cual gira la Tierra','SOL'],['empieza','Medio de transporte que circula sobre rieles','TREN'],['empieza','Fruta pequeña que crece en racimos y con la que se hace vino','UVA'],['empieza','Estación del año más calurosa','VERANO'],['contiene','Prueba que se toma para evaluar lo aprendido','EXAMEN'],['empieza','Embarcación de recreo, generalmente lujosa','YATE'],['empieza','Calzado que cubre el pie','ZAPATO']],
- [['empieza','Vehículo con alas que vuela','AVIÓN'],['empieza','Entidad donde se guarda dinero y se piden préstamos','BANCO'],['empieza','Bebida caliente hecha con granos tostados y molidos','CAFÉ'],['empieza','Reptil gigante que se extinguió hace millones de años','DINOSAURIO'],['empieza','Serie de escalones para subir o bajar','ESCALERA'],['empieza','Lugar donde se fabrican productos en serie','FÁBRICA'],['empieza','Instrumento musical de seis cuerdas','GUITARRA'],['empieza','Agua congelada','HIELO'],['empieza','Templo cristiano donde se celebra misa','IGLESIA'],['empieza','Terreno de una casa con plantas y flores','JARDÍN'],['empieza','Conjunto de hojas impresas y encuadernadas para leer','LIBRO'],['empieza','Insecto volador que molesta en verano y se posa en la comida','MOSCA'],['empieza','Fruta cítrica de color anaranjado','NARANJA'],['contiene','Período de doce meses','AÑO'],['empieza','Mamífero grande de pelaje espeso que hiberna en invierno','OSO'],['empieza','Ave que no vuela y vive en la Antártida','PINGÜINO'],['empieza','Que no se mueve','QUIETO'],['empieza','Roedor pequeño al que persigue el gato','RATÓN'],['empieza','Prenda con ala que se usa en la cabeza','SOMBRERO'],['empieza','Fruto rojo que se usa en ensaladas y salsas','TOMATE'],['empieza','Número que sigue al cero','UNO'],['empieza','Recipiente de vidrio para beber','VASO'],['contiene','Auto con chofer que se paga para viajar','TAXI'],['empieza','Hierba con la que se prepara el mate','YERBA'],['empieza','Hortaliza de color naranja que comen los conejos','ZANAHORIA']]
-];
-
+/* ---------- Roscos precargados por nivel (bank.js) ---------- */
+var BANK=window.ROSCO_BANK||{};
+var LVL_NAMES={facil:'Fácil',intermedio:'Intermedio',avanzado:'Avanzado',dificil:'Difícil'};
+function bankItems(lv,k){return BANK[lv][k].map(function(line,i){var c=line.charAt(0)==='~',parts=line.replace(/^~/,'').split('|');
+  return {l:LETTERS[i],type:c?'contiene':'empieza',def:parts[0],ans:parts[1]};});}
+// Elige un rosco distinto para cada participante, priorizando los que todavía no se jugaron
+function loadLevel(lv){
+  if(!BANK[lv])return;
+  var total=BANK[lv].length,used=(st.used&&st.used[lv])||[];
+  var fresh=[],old=[];for(var k=0;k<total;k++)(used.indexOf(k)<0?fresh:old).push(k);
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  if(fresh.length<st.n){
+    // ya se jugaron casi todos: se vuelve a empezar, evitando los que están cargados ahora
+    var cur=(st.level===lv&&st.picks)||[];
+    var notCur=old.filter(function(k){return cur.indexOf(k)<0;}),wasCur=old.filter(function(k){return cur.indexOf(k)>=0;});
+    fresh=shuffle(fresh).concat(shuffle(notCur),shuffle(wasCur));used=[];
+  }else fresh=shuffle(fresh);
+  var picks=fresh.slice(0,st.n);
+  st.level=lv;st.picks=picks;
+  picks.forEach(function(k,i){st.roscos[i].items=bankItems(lv,k);st.roscos[i].custom=false;});
+  st.used=st.used||{};st.used[lv]=used.concat(picks).filter(function(v,i,a){return a.indexOf(v)===i;});
+  save();
+}
 /* ---------- Configuración ---------- */
 function renderSetup(){
   $('nPlayers').value=String(st.n);$('secs').value=st.secs;$('showAns').checked=!!st.showAns;
   if(st.tab>=st.n)st.tab=0;
+  Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.classList.toggle('on',b.dataset.l===st.level);});
+  var anyCustom=st.roscos.slice(0,st.n).some(function(r){return r.custom;});
+  $('lvlTxt').innerHTML=st.level?('Nivel <b>'+LVL_NAMES[st.level]+'</b>: cada participante tiene un rosco distinto, de la misma dificultad.'+(anyCustom?' (con cambios hechos a mano)':'')):'Elegí un nivel para cargar los roscos.';
+  $('bReroll').style.display=st.level?'':'none';
   var tb=$('tabs');tb.innerHTML='';
   for(var i=0;i<st.n;i++)(function(i){var b=document.createElement('button');b.textContent=st.roscos[i].name||('Jugador '+(i+1));b.className=i===st.tab?'on':'';b.onclick=function(){st.tab=i;save();renderSetup();};tb.appendChild(b);})(i);
   var r=st.roscos[st.tab];$('pName').value=r.name;
@@ -314,23 +353,28 @@ function renderSetup(){
       +'<td class="d"><input placeholder="Definición"></td><td class="a"><input placeholder="Respuesta"></td>';
     var sel=tr.querySelector('select'),ins=tr.querySelectorAll('input');
     sel.value=it.type;ins[0].value=it.def;ins[1].value=it.ans;
-    sel.onchange=function(){it.type=sel.value;save();};
-    ins[0].oninput=function(){it.def=ins[0].value;save();upd();};
-    ins[1].oninput=function(){it.ans=ins[1].value;save();upd();};
+    sel.onchange=function(){it.type=sel.value;r.custom=true;save();};
+    ins[0].oninput=function(){it.def=ins[0].value;r.custom=true;save();upd();};
+    ins[1].oninput=function(){it.ans=ins[1].value;r.custom=true;save();upd();};
     function upd(){tr.className=(it.def.trim()&&it.ans.trim())?'':'empty';$('pCount').textContent=r.items.filter(function(x){return x.def.trim()&&x.ans.trim()}).length+' de '+LETTERS.length+' letras completas';}
     t.appendChild(tr);
   });
 }
-$('nPlayers').onchange=function(){st.n=Number(this.value);save();renderSetup();};
+$('nPlayers').onchange=function(){st.n=Number(this.value);if(st.level&&!st.roscos.slice(0,st.n).some(function(r){return r.custom;}))loadLevel(st.level);save();renderSetup();};
+Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){
+  b.onclick=function(){
+    var touched=st.roscos.slice(0,st.n).some(function(r){return r.custom;});
+    if(touched&&!confirm('Vas a reemplazar los roscos actuales por los del nivel '+LVL_NAMES[b.dataset.l]+'. ¿Seguir?'))return;
+    loadLevel(b.dataset.l);renderSetup();toast('Roscos de nivel '+LVL_NAMES[b.dataset.l]+' cargados ✓');
+  };
+});
+$('bReroll').onclick=function(){if(!st.level)return;
+  if(st.roscos.slice(0,st.n).some(function(r){return r.custom;})&&!confirm('Se pierden los cambios hechos a mano. ¿Sortear otros roscos?'))return;
+  loadLevel(st.level);renderSetup();toast('Se sortearon otros roscos ✓');};
 $('secs').onchange=function(){var v=parseInt(this.value,10);if(v>=10){st.secs=v;save();}else{toast('Poné al menos 10 segundos');this.value=st.secs;}};
 $('showAns').onchange=function(){st.showAns=this.checked;save();};
 $('pName').oninput=function(){st.roscos[st.tab].name=this.value;save();var b=$('tabs').children[st.tab];if(b)b.textContent=this.value||('Jugador '+(st.tab+1));};
-$('bExample').onclick=function(){
-  var r=st.roscos[st.tab];
-  if(r.items.some(function(x){return x.def.trim()})&&!confirm('Se van a reemplazar las definiciones de este rosco. ¿Seguir?'))return;
-  var ex=EX[st.tab%2];r.items.forEach(function(it,k){it.type=ex[k][0];it.def=ex[k][1];it.ans=ex[k][2];});save();renderSetup();toast('Rosco de ejemplo cargado ✓');
-};
-$('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});save();renderSetup();};
+$('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});r.custom=true;save();renderSetup();};
 $('bPasteToggle').onclick=function(){$('pasteBox').classList.toggle('hidden');};
 $('bPaste').onclick=function(){
   var r=st.roscos[st.tab],lines=$('pasteTxt').value.split(/\r?\n/),n=0,bad=[];
@@ -344,12 +388,12 @@ $('bPaste').onclick=function(){
     r.items[k].type=/CONTIENE/.test(m[2])?'contiene':'empieza';
     r.items[k].def=parts[1];r.items[k].ans=parts.slice(2).join(' | ');n++;
   });
-  save();renderSetup();
+  if(n)r.custom=true;save();renderSetup();
   toast(n+' letras cargadas'+(bad.length?' · '+bad.length+' líneas no se entendieron':''),4000);
   if(!bad.length){$('pasteTxt').value='';$('pasteBox').classList.add('hidden');}
 };
 $('bExport').onclick=function(){
-  var data={app:'el-rosco',v:1,n:st.n,secs:st.secs,showAns:st.showAns,roscos:st.roscos.slice(0,st.n)};
+  var data={app:'el-rosco',v:1,level:st.level||null,n:st.n,secs:st.secs,showAns:st.showAns,roscos:st.roscos.slice(0,st.n)};
   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
   a.download='roscos-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
 };
@@ -358,6 +402,7 @@ $('fImport').onchange=function(){
   var f=this.files[0];if(!f)return;var rd=new FileReader();
   rd.onload=function(){try{var d=JSON.parse(rd.result);if(!d.roscos)throw 0;
       d.roscos.forEach(function(r,i){if(i<4)st.roscos[i]={name:r.name||('Jugador '+(i+1)),items:LETTERS.map(function(l,k){var it=(r.items||[]).filter(function(x){return x.l===l})[0]||{};return {l:l,type:it.type==='contiene'?'contiene':'empieza',def:it.def||'',ans:it.ans||''};})};});
+      st.roscos.forEach(function(r){r.custom=true;});st.level=d.level||null;
       st.n=Math.min(4,Math.max(1,d.n||d.roscos.length));if(d.secs)st.secs=d.secs;if(d.showAns!=null)st.showAns=d.showAns;st.tab=0;save();renderSetup();toast('Roscos cargados ✓');
     }catch(e){toast('Ese archivo no es de El Rosco');}};
   rd.readAsText(f);this.value='';
@@ -480,7 +525,7 @@ function broadcast(){
   // el reloj se manda como "cuánto quedaba y hace cuánto empezó", así la TV lo calcula sola
   gg.runElapsed=g.running?(Date.now()-g.runStart):0;
   if(!$('game').classList.contains('hidden')||g.phase==='end')gg.phase=g.phase;else gg.phase='setup';
-  post({type:'state',age:0,state:{game:gg,names:st.roscos.slice(0,st.n).map(function(r){return r.name}),types:st.roscos.slice(0,st.n).map(function(r){return r.items.map(function(x){return x.type})})}});
+  post({type:'state',age:0,state:{level:st.level?LVL_NAMES[st.level]:'',game:gg,names:st.roscos.slice(0,st.n).map(function(r){return r.name}),types:st.roscos.slice(0,st.n).map(function(r){return r.items.map(function(x){return x.type})})}});
 }
 function emit(kind,extra){var m={type:'event',id:++evN+'-'+Date.now(),kind:kind};for(var k in (extra||{}))m[k]=extra[k];post(m);}
 function onTvMsg(m){if(!m||(m.type!=='hello'&&m.type!=='ping'))return;var first=Date.now()-tvSeen>4000;tvSeen=Date.now();updTv();if(m.type==='hello'||first)broadcast();}
@@ -494,7 +539,8 @@ $('bOpenTV').onclick=function(){
   if(!tvWin)toast('El navegador bloqueó la ventana. Permití las ventanas emergentes para esta página.',5000);
 };
 
-// arranque
+// arranque: la primera vez ya vienen cargados los roscos de nivel Fácil
+if(!st.level&&!st.roscos.some(function(r){return r.items.some(function(x){return x.def.trim();});})){loadLevel('facil');}
 if(st.game&&st.game.running){st.game.running=false;st.game.pl[st.game.turn].left=Math.max(0,st.game.runLeft-(Date.now()-st.game.runStart));}
 show(st.game&&st.game.phase?'game':'setup');
 })();

@@ -41,6 +41,13 @@ td.d input{width:100%} td.a{width:200px} td.a input{width:100%}
 tr.empty .lb{background:#3a3164;color:var(--mut)}
 .green{background:var(--ok)} .red{background:var(--bad)} .violet{background:var(--pend)} .blue{background:var(--blue)} .gold{background:var(--cur);color:#221a00}
 
+/* revisión */
+#review{position:fixed;inset:0;background:rgba(14,11,29,.96);z-index:30;overflow:auto;padding:18px}
+#review .card{max-width:1200px;margin:0 auto}
+table.rev th{text-align:left;padding:8px;color:var(--cur);font-size:16px;border-bottom:1px solid var(--line)}
+table.rev td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px;color:var(--mut)}
+table.rev td b{display:block;color:var(--txt);font-size:15px;letter-spacing:.02em}
+table.rev td.lt{width:44px}
 /* nivel */
 .lvls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 @media(max-width:700px){.lvls{grid-template-columns:repeat(2,1fr)}}
@@ -148,6 +155,7 @@ body.tv{overflow:hidden;cursor:default;
       <div class="row" style="margin-top:14px">
         <button id="bPasteToggle">Pegar definiciones desde texto</button>
         <button id="bClear">Vaciar este rosco</button>
+        <button class="violet" id="bReview">👁 Ver todos los roscos juntos</button>
       </div>
       <div id="pasteBox" class="hidden" style="margin-top:12px">
         <div class="hint" style="margin-bottom:6px">Una línea por letra: <b>letra | definición | respuesta</b>. Si la respuesta <i>contiene</i> la letra en vez de empezar con ella, agregá "contiene" después de la letra.<br>Ejemplo: <code>A | Fruta tropical con corona de hojas | ANANÁ</code> · <code>X contiene | Prueba para evaluar lo aprendido | EXAMEN</code></div>
@@ -165,6 +173,17 @@ body.tv{overflow:hidden;cursor:default;
     </div>
   </section>
 
+  <!-- Revisión de todos los roscos -->
+  <div id="review" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Todos los roscos (solo los ves vos: la TV no muestra nada todavía)</h2>
+        <button id="bReviewClose">✕ Cerrar</button>
+      </div>
+      <div style="overflow-x:auto"><table id="revTbl" class="rev"></table></div>
+    </div>
+  </div>
+
   <!-- Juego -->
   <section id="game" class="hidden">
     <div class="score" id="score"></div>
@@ -174,10 +193,10 @@ body.tv{overflow:hidden;cursor:default;
         <div class="card"><h2 id="miniTitle">Rosco</h2><div id="miniWrap"></div></div>
         <div class="card">
           <div class="acts2">
-            <button id="bUndo">↶ Deshacer <kbd>Z</kbd></button>
+            <button id="bUndo">↶ Volver atrás <kbd>↑</kbd></button>
             <button id="bBack">⚙ Volver a configurar</button>
           </div>
-          <p class="hint" style="margin:10px 0 0">Teclado: <b>Espacio</b> empezar/pausar · <b>A</b> acierto · <b>E</b> error · <b>P</b> paso · <b>Z</b> deshacer</p>
+          <p class="hint" style="margin:10px 0 0">Teclado: <b>Espacio</b> empezar/pausar el reloj · <b>→</b> acierto · <b>←</b> error · <b>↓</b> paso · <b>↑</b> volver atrás (deshace la última acción; podés apretarla varias veces)</p>
         </div>
       </div>
     </div>
@@ -190,7 +209,7 @@ body.tv{overflow:hidden;cursor:default;
   <div id="tvRoscos"></div>
   <div id="tvBanner"></div>
   <div id="tvEnd"><div class="t1">GANADOR</div><div class="t2" id="tvWin"></div><div class="t3" id="tvRes"></div></div>
-  <div id="tvWait"><div style="font-size:6vh;font-weight:900;letter-spacing:.2em">EL <span style="color:var(--cur)">ROSCO</span></div><div>Esperando a la pantalla de control…</div></div>
+  <div id="tvWait"><div style="font-size:6vh;font-weight:900;letter-spacing:.2em">EL <span style="color:var(--cur)">ROSCO</span></div><div id="tvMsg">Esperando a la pantalla de control…</div></div>
   <div id="tvTools"><button id="bFull">⛶ Pantalla completa</button></div>
   <div id="tvSound">🔊 Hacé clic acá para activar el sonido</div>
 </div>
@@ -245,7 +264,9 @@ if(IS_TV){
   function send(m){try{if(window.opener)window.opener.postMessage(m,'*');}catch(e){} if(bc)bc.postMessage(m);}
   function onMsg(m){
     if(!m||typeof m!=='object')return;
-    if(m.type==='state'){S=m.state;recv=Date.now()-(m.age||0);$('tvWait').style.display='none';$('tvLvl').textContent=S.level?' · '+S.level.toUpperCase():'';render();}
+    if(m.type==='state'){S=m.state;recv=Date.now()-(m.age||0);$('tvLvl').textContent=S.level?' · '+S.level.toUpperCase():'';
+      var waiting=!S.game;$('tvWait').style.display=waiting?'flex':'none';$('tvMsg').textContent='Preparando el juego…';
+      if(waiting){$('tvRoscos').innerHTML='';$('tvEnd').style.display='none';}else render();}
     else if(m.type==='event'&&m.id!==lastEv){lastEv=m.id;onEvent(m);}
   }
   window.addEventListener('message',function(e){if(e.origin===location.origin||e.origin==='null')onMsg(e.data);});
@@ -383,6 +404,19 @@ $('secs').onchange=function(){var v=parseInt(this.value,10);if(v>=10){st.secs=v;
 $('showAns').onchange=function(){st.showAns=this.checked;save();};
 $('pName').oninput=function(){st.roscos[st.tab].name=this.value;save();var b=$('tabs').children[st.tab];if(b)b.textContent=this.value||('Jugador '+(st.tab+1));};
 $('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});markCustom(r);save();renderSetup();};
+$('bReview').onclick=function(){
+  var t=$('revTbl'),h='<tr><th></th>';
+  for(var i=0;i<st.n;i++)h+='<th>'+esc(st.roscos[i].name||('Jugador '+(i+1)))+'</th>';
+  h+='</tr>';
+  LETTERS.forEach(function(l,k){
+    h+='<tr><td class="lt"><span class="lb">'+l+'</span></td>';
+    for(var i=0;i<st.n;i++){var it=st.roscos[i].items[k];
+      h+='<td><b>'+(it.ans?esc(it.ans):'—')+'</b>'+(it.type==='contiene'?'<i>(contiene) </i>':'')+(it.def?esc(it.def):'<i>sin definición</i>')+'</td>';}
+    h+='</tr>';
+  });
+  t.innerHTML=h;$('review').classList.remove('hidden');
+};
+$('bReviewClose').onclick=function(){$('review').classList.add('hidden');};
 $('bPasteToggle').onclick=function(){$('pasteBox').classList.toggle('hidden');};
 $('bPaste').onclick=function(){
   var r=st.roscos[st.tab],lines=$('pasteTxt').value.split(/\r?\n/),n=0,bad=[];
@@ -457,8 +491,8 @@ function act(kind){
   save();renderGame();broadcast();
 }
 function undo(){
-  if(!hist.length){toast('No hay nada para deshacer');return;}
-  st.game=JSON.parse(hist.pop());st.game.running=false;save();renderGame();broadcast();toast('Se deshizo la última acción');
+  if(!hist.length){toast('No hay nada para volver atrás');return;}
+  st.game=JSON.parse(hist.pop());st.game.running=false;save();renderGame();broadcast();toast('↶ Volviste un paso atrás'+(hist.length?' (podés seguir volviendo)':''));
 }
 function togglePlay(){var g=G();if(!g||g.phase!=='play')return;if(g.running)commitTime();else startClock();save();renderGame();broadcast();}
 
@@ -484,10 +518,11 @@ function renderGame(){
   var q=$('qCard');
   if(g.phase==='end'){
     q.innerHTML='<div id="endBox"><h2>Terminó el juego</h2><div class="w">'+esc(g.winner)+'</div><div class="hint" style="font-size:17px">'+g.results.map(esc).join('<br>')+'</div>'
-      +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">'+(st.level?'Jugar otra vez con palabras nuevas':'Jugar otra vez con los mismos roscos')+'</button></div></div>';
-    $('bAgain').onclick=function(){if(confirm('¿Empezar de nuevo? Se borran los resultados.')){
-      if(st.level){loadLevel(st.level);st.loadedPlayed=true;}
-      newGame();save();renderGame();broadcast();}};
+      +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">Preparar el próximo juego</button></div></div>';
+    $('bAgain').onclick=function(){
+      if(st.level)loadLevel(st.level);
+      st.game=null;hist=[];save();show('setup');broadcast();
+      toast(st.level?'Palabras nuevas listas: revisalas y tocá "Empezar el juego"':'Revisá los roscos y tocá "Empezar el juego"',5000);};
   }else{
     var p=g.pl[g.turn],it=st.roscos[g.turn].items[p.idx]||{};
     q.innerHTML='<div class="who">Turno de <b>'+esc(st.roscos[g.turn].name)+'</b></div>'
@@ -495,7 +530,7 @@ function renderGame(){
       +'<div id="qDef" class="'+(it.def?'':'none')+'">'+(it.def?esc(it.def):'(Esta letra no tiene definición cargada)')+'</div>'
       +'<div id="qAns">Respuesta: <b>'+(it.ans?esc(it.ans):'—')+'</b></div>'
       +'<button id="bStart" class="'+(g.running?'':'blue')+'">'+(g.running?'⏸ Pausar el reloj':'▶ Empezar el reloj')+' <kbd>Espacio</kbd></button>'
-      +'<div class="acts"><button class="green" id="bOk">✓ Acierto<kbd>A</kbd></button><button class="red" id="bBad">✕ Error<kbd>E</kbd></button><button class="violet" id="bPasa">⏭ Paso<kbd>P</kbd></button></div>';
+      +'<div class="acts"><button class="red" id="bBad">✕ Error<kbd>←</kbd></button><button class="violet" id="bPasa">⏭ Paso<kbd>↓</kbd></button><button class="green" id="bOk">✓ Acierto<kbd>→</kbd></button></div>';
     $('bStart').onclick=togglePlay;
     $('bOk').onclick=function(){act('ok');};$('bBad').onclick=function(){act('bad');};$('bPasa').onclick=function(){act('pasa');};
   }
@@ -510,13 +545,16 @@ function renderGame(){
 $('bPlay').onclick=function(){
   for(var i=0;i<st.n;i++){var miss=st.roscos[i].items.filter(function(x){return !(x.def.trim()&&x.ans.trim())}).length;
     if(miss&&!confirm(st.roscos[i].name+' tiene '+miss+' letras sin definición o sin respuesta. ¿Empezar igual?'))return;}
-  if(st.game&&st.game.phase==='play'&&!confirm('Hay un juego empezado. ¿Empezar uno nuevo desde cero?')){show('game');return;}
-  if(st.level&&st.loadedPlayed)loadLevel(st.level); // ya se jugaron estas palabras: se arman roscos nuevos
+  if(st.game&&st.game.phase==='play'&&!confirm('Hay un juego empezado. ¿Dejarlo y empezar uno nuevo?')){show('game');return;}
+  if(st.level&&st.loadedPlayed){ // estas palabras ya se jugaron: se arman nuevas y se muestran para revisar
+    loadLevel(st.level);st.game=null;hist=[];save();renderSetup();broadcast();
+    toast('Se armaron palabras nuevas. Revisalas y tocá otra vez "Empezar el juego".',5000);return;
+  }
   if(st.level)st.loadedPlayed=true;
   newGame();save();show('game');broadcast();
 };
 $('bBack').onclick=function(){var g=G();if(g&&g.running){commitTime();save();}
-  if(g&&g.phase==='end'&&st.level){loadLevel(st.level);}
+  if(g&&g.phase==='end'){if(st.level)loadLevel(st.level);st.game=null;hist=[];save();}
   show('setup');broadcast();};
 $('bUndo').onclick=undo;
 function show(v){$('setup').classList.toggle('hidden',v!=='setup');$('game').classList.toggle('hidden',v!=='game');if(v==='game')renderGame();else renderSetup();}
@@ -526,15 +564,18 @@ document.addEventListener('keydown',function(e){
   var tg=e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
   var k=e.key.toLowerCase();
   if(e.code==='Space'){e.preventDefault();togglePlay();}
-  else if(k==='a')act('ok');else if(k==='e')act('bad');else if(k==='p')act('pasa');
-  else if(k==='z'){e.preventDefault();undo();}
+  else if(e.key==='ArrowRight'){e.preventDefault();act('ok');}
+  else if(e.key==='ArrowLeft'){e.preventDefault();act('bad');}
+  else if(e.key==='ArrowDown'){e.preventDefault();act('pasa');}
+  else if(e.key==='ArrowUp'){e.preventDefault();undo();}
 });
 
 /* ---------- Comunicación con la ventana de la TV ---------- */
 var tvWin=null,tvSeen=0,evN=0;
 function post(m){try{if(tvWin&&!tvWin.closed)tvWin.postMessage(m,'*');}catch(e){} if(bc)bc.postMessage(m);}
 function broadcast(){
-  var g=st.game;if(!g)return;
+  var g=st.game;
+  if(!g||$('game').classList.contains('hidden')&&g.phase!=='end'){post({type:'state',age:0,state:{level:st.level?LVL_NAMES[st.level]:'',game:null}});return;}
   var gg=JSON.parse(JSON.stringify(g));
   // el reloj se manda como "cuánto quedaba y hace cuánto empezó", así la TV lo calcula sola
   gg.runElapsed=g.running?(Date.now()-g.runStart):0;

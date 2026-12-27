@@ -313,34 +313,43 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
 /* ---------- Roscos precargados por nivel (bank.js) ---------- */
 var BANK=window.ROSCO_BANK||{};
 var LVL_NAMES={facil:'Fácil',intermedio:'Intermedio',avanzado:'Avanzado',dificil:'Difícil'};
-function bankItems(lv,k){return BANK[lv][k].map(function(line,i){var c=line.charAt(0)==='~',parts=line.replace(/^~/,'').split('|');
-  return {l:LETTERS[i],type:c?'contiene':'empieza',def:parts[0],ans:parts[1]};});}
-// Elige un rosco distinto para cada participante, priorizando los que todavía no se jugaron
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+// Arma un rosco nuevo para cada participante, letra por letra, con las definiciones del nivel.
+// En cada letra usa primero las opciones que hace más tiempo que no salen, así las palabras cambian de un juego al otro.
 function loadLevel(lv){
   if(!BANK[lv])return;
-  var total=BANK[lv].length,used=(st.used&&st.used[lv])||[];
-  var fresh=[],old=[];for(var k=0;k<total;k++)(used.indexOf(k)<0?fresh:old).push(k);
-  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
-  if(fresh.length<st.n){
-    // ya se jugaron casi todos: se vuelve a empezar, evitando los que están cargados ahora
-    var cur=(st.level===lv&&st.picks)||[];
-    var notCur=old.filter(function(k){return cur.indexOf(k)<0;}),wasCur=old.filter(function(k){return cur.indexOf(k)>=0;});
-    fresh=shuffle(fresh).concat(shuffle(notCur),shuffle(wasCur));used=[];
-  }else fresh=shuffle(fresh);
-  var picks=fresh.slice(0,st.n);
-  st.level=lv;st.picks=picks;
-  picks.forEach(function(k,i){st.roscos[i].items=bankItems(lv,k);st.roscos[i].custom=false;});
-  st.used=st.used||{};st.used[lv]=used.concat(picks).filter(function(v,i,a){return a.indexOf(v)===i;});
+  st.lastUse=st.lastUse||{};st.lastUse[lv]=st.lastUse[lv]||{};
+  st.drawNo=(st.drawNo||0)+1;
+  var lu=st.lastUse[lv];
+  for(var i=0;i<LETTERS.length;i++){
+    var opts=BANK[lv].map(function(r,k){return k;});
+    lu[i]=lu[i]||{};
+    shuffle(opts).sort(function(a,b){return (lu[i][a]||0)-(lu[i][b]||0);});
+    var chosen=shuffle(opts.slice(0,st.n));
+    chosen.forEach(function(k,pi){
+      var line=BANK[lv][k][i],c=line.charAt(0)==='~',parts=line.replace(/^~/,'').split('|');
+      st.roscos[pi].items[i]={l:LETTERS[i],type:c?'contiene':'empieza',def:parts[0],ans:parts[1]};
+      lu[i][k]=st.drawNo;
+    });
+  }
+  st.level=lv;st.loadedPlayed=false;
+  st.roscos.forEach(function(r){r.custom=false;});
   save();
 }
+// Cualquier cambio a mano pasa a "roscos propios", que no se reemplazan solos
+function markCustom(r){r.custom=true;if(st.level){st.level=null;renderLevelInfo();}}
 /* ---------- Configuración ---------- */
+function renderLevelInfo(){
+  Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.classList.toggle('on',b.dataset.l===st.level);});
+  $('lvlTxt').innerHTML=st.level
+    ?('Nivel <b>'+LVL_NAMES[st.level]+'</b>: cada participante tiene un rosco distinto, de la misma dificultad. <b>En cada juego nuevo las palabras cambian solas.</b>')
+    :'<b>Roscos propios</b> (cargados o editados a mano): se mantienen igual en cada juego. Tocá un nivel para volver a los roscos precargados.';
+  $('bReroll').style.display=st.level?'':'none';
+}
 function renderSetup(){
   $('nPlayers').value=String(st.n);$('secs').value=st.secs;$('showAns').checked=!!st.showAns;
   if(st.tab>=st.n)st.tab=0;
-  Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.classList.toggle('on',b.dataset.l===st.level);});
-  var anyCustom=st.roscos.slice(0,st.n).some(function(r){return r.custom;});
-  $('lvlTxt').innerHTML=st.level?('Nivel <b>'+LVL_NAMES[st.level]+'</b>: cada participante tiene un rosco distinto, de la misma dificultad.'+(anyCustom?' (con cambios hechos a mano)':'')):'Elegí un nivel para cargar los roscos.';
-  $('bReroll').style.display=st.level?'':'none';
+  renderLevelInfo();
   var tb=$('tabs');tb.innerHTML='';
   for(var i=0;i<st.n;i++)(function(i){var b=document.createElement('button');b.textContent=st.roscos[i].name||('Jugador '+(i+1));b.className=i===st.tab?'on':'';b.onclick=function(){st.tab=i;save();renderSetup();};tb.appendChild(b);})(i);
   var r=st.roscos[st.tab];$('pName').value=r.name;
@@ -353,28 +362,27 @@ function renderSetup(){
       +'<td class="d"><input placeholder="Definición"></td><td class="a"><input placeholder="Respuesta"></td>';
     var sel=tr.querySelector('select'),ins=tr.querySelectorAll('input');
     sel.value=it.type;ins[0].value=it.def;ins[1].value=it.ans;
-    sel.onchange=function(){it.type=sel.value;r.custom=true;save();};
-    ins[0].oninput=function(){it.def=ins[0].value;r.custom=true;save();upd();};
-    ins[1].oninput=function(){it.ans=ins[1].value;r.custom=true;save();upd();};
+    sel.onchange=function(){it.type=sel.value;markCustom(r);save();};
+    ins[0].oninput=function(){it.def=ins[0].value;markCustom(r);save();upd();};
+    ins[1].oninput=function(){it.ans=ins[1].value;markCustom(r);save();upd();};
     function upd(){tr.className=(it.def.trim()&&it.ans.trim())?'':'empty';$('pCount').textContent=r.items.filter(function(x){return x.def.trim()&&x.ans.trim()}).length+' de '+LETTERS.length+' letras completas';}
     t.appendChild(tr);
   });
 }
-$('nPlayers').onchange=function(){st.n=Number(this.value);if(st.level&&!st.roscos.slice(0,st.n).some(function(r){return r.custom;}))loadLevel(st.level);save();renderSetup();};
+$('nPlayers').onchange=function(){st.n=Number(this.value);if(st.level)loadLevel(st.level);save();renderSetup();};
 Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){
   b.onclick=function(){
-    var touched=st.roscos.slice(0,st.n).some(function(r){return r.custom;});
+    var touched=!st.level&&st.roscos.slice(0,st.n).some(function(r){return r.custom;});
     if(touched&&!confirm('Vas a reemplazar los roscos actuales por los del nivel '+LVL_NAMES[b.dataset.l]+'. ¿Seguir?'))return;
     loadLevel(b.dataset.l);renderSetup();toast('Roscos de nivel '+LVL_NAMES[b.dataset.l]+' cargados ✓');
   };
 });
 $('bReroll').onclick=function(){if(!st.level)return;
-  if(st.roscos.slice(0,st.n).some(function(r){return r.custom;})&&!confirm('Se pierden los cambios hechos a mano. ¿Sortear otros roscos?'))return;
   loadLevel(st.level);renderSetup();toast('Se sortearon otros roscos ✓');};
 $('secs').onchange=function(){var v=parseInt(this.value,10);if(v>=10){st.secs=v;save();}else{toast('Poné al menos 10 segundos');this.value=st.secs;}};
 $('showAns').onchange=function(){st.showAns=this.checked;save();};
 $('pName').oninput=function(){st.roscos[st.tab].name=this.value;save();var b=$('tabs').children[st.tab];if(b)b.textContent=this.value||('Jugador '+(st.tab+1));};
-$('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});r.custom=true;save();renderSetup();};
+$('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});markCustom(r);save();renderSetup();};
 $('bPasteToggle').onclick=function(){$('pasteBox').classList.toggle('hidden');};
 $('bPaste').onclick=function(){
   var r=st.roscos[st.tab],lines=$('pasteTxt').value.split(/\r?\n/),n=0,bad=[];
@@ -388,7 +396,7 @@ $('bPaste').onclick=function(){
     r.items[k].type=/CONTIENE/.test(m[2])?'contiene':'empieza';
     r.items[k].def=parts[1];r.items[k].ans=parts.slice(2).join(' | ');n++;
   });
-  if(n)r.custom=true;save();renderSetup();
+  if(n)markCustom(r);save();renderSetup();
   toast(n+' letras cargadas'+(bad.length?' · '+bad.length+' líneas no se entendieron':''),4000);
   if(!bad.length){$('pasteTxt').value='';$('pasteBox').classList.add('hidden');}
 };
@@ -476,8 +484,10 @@ function renderGame(){
   var q=$('qCard');
   if(g.phase==='end'){
     q.innerHTML='<div id="endBox"><h2>Terminó el juego</h2><div class="w">'+esc(g.winner)+'</div><div class="hint" style="font-size:17px">'+g.results.map(esc).join('<br>')+'</div>'
-      +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">Jugar de nuevo con los mismos roscos</button></div></div>';
-    $('bAgain').onclick=function(){if(confirm('¿Empezar de nuevo? Se borran los resultados.')){newGame();save();renderGame();broadcast();}};
+      +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">'+(st.level?'Jugar otra vez con palabras nuevas':'Jugar otra vez con los mismos roscos')+'</button></div></div>';
+    $('bAgain').onclick=function(){if(confirm('¿Empezar de nuevo? Se borran los resultados.')){
+      if(st.level){loadLevel(st.level);st.loadedPlayed=true;}
+      newGame();save();renderGame();broadcast();}};
   }else{
     var p=g.pl[g.turn],it=st.roscos[g.turn].items[p.idx]||{};
     q.innerHTML='<div class="who">Turno de <b>'+esc(st.roscos[g.turn].name)+'</b></div>'
@@ -501,9 +511,13 @@ $('bPlay').onclick=function(){
   for(var i=0;i<st.n;i++){var miss=st.roscos[i].items.filter(function(x){return !(x.def.trim()&&x.ans.trim())}).length;
     if(miss&&!confirm(st.roscos[i].name+' tiene '+miss+' letras sin definición o sin respuesta. ¿Empezar igual?'))return;}
   if(st.game&&st.game.phase==='play'&&!confirm('Hay un juego empezado. ¿Empezar uno nuevo desde cero?')){show('game');return;}
+  if(st.level&&st.loadedPlayed)loadLevel(st.level); // ya se jugaron estas palabras: se arman roscos nuevos
+  if(st.level)st.loadedPlayed=true;
   newGame();save();show('game');broadcast();
 };
-$('bBack').onclick=function(){var g=G();if(g&&g.running){commitTime();save();}show('setup');broadcast();};
+$('bBack').onclick=function(){var g=G();if(g&&g.running){commitTime();save();}
+  if(g&&g.phase==='end'&&st.level){loadLevel(st.level);}
+  show('setup');broadcast();};
 $('bUndo').onclick=undo;
 function show(v){$('setup').classList.toggle('hidden',v!=='setup');$('game').classList.toggle('hidden',v!=='game');if(v==='game')renderGame();else renderSetup();}
 

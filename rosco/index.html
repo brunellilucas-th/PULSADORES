@@ -93,6 +93,9 @@ body.tv{overflow:hidden;cursor:default;
 .tvp{flex:1;display:flex;align-items:center;justify-content:center;transition:opacity .3s,transform .3s;height:100%}
 .tvp svg{width:100%;height:100%;max-height:86vh;overflow:visible}
 .tvp.off{opacity:.42;transform:scale(.96)}
+#tvRoscos.many{flex-wrap:wrap;align-content:center;gap:1vh 1vw}
+#tvRoscos.many .tvp{flex:0 0 23.5%;height:44vh}
+#tvRoscos.many .tvp svg{max-height:43vh}
 .bub{transition:fill .25s}
 .bub.p{fill:url(#gPend)} .bub.ok{fill:#22c55e} .bub.bad{fill:#ef4444}
 .ring{fill:none;stroke:var(--cur);stroke-width:9;filter:drop-shadow(0 0 12px #ffcc33)}
@@ -140,7 +143,7 @@ body.tv{overflow:hidden;cursor:default;
     <div class="card">
       <h2>Participantes</h2>
       <div class="row">
-        <label>Cantidad <select id="nPlayers"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+        <label>Cantidad <select id="nPlayers"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
         <label>Tiempo de cada uno <input id="secs" type="number" min="10" step="5" style="width:90px"> segundos</label>
         <label><input type="checkbox" id="showAns"> Mostrar la respuesta en la TV cuando alguien se equivoca</label>
       </div>
@@ -292,6 +295,7 @@ if(IS_TV){
   function render(){
     if(!S||!S.game)return;
     var g=S.game,box=$('tvRoscos');
+    box.classList.toggle('many',g.pl.length>4);
     if(box.children.length!==g.pl.length){box.innerHTML='';g.pl.forEach(function(){var d=document.createElement('div');d.className='tvp';box.appendChild(d);});}
     g.pl.forEach(function(p,i){
       var el=box.children[i],active=(g.turn===i&&g.phase!=='end');
@@ -327,8 +331,8 @@ var KEY='el-rosco-v1';
 function blankRosco(i){return {name:'Jugador '+(i+1),items:LETTERS.map(function(l){return {l:l,type:'empieza',def:'',ans:''};})};}
 var st=null;
 try{st=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
-if(!st||!st.roscos)st={n:2,secs:150,showAns:true,roscos:[0,1,2,3].map(blankRosco),game:null,tab:0};
-while(st.roscos.length<4)st.roscos.push(blankRosco(st.roscos.length));
+if(!st||!st.roscos)st={n:2,secs:150,showAns:true,roscos:[0,1,2,3,4,5,6,7].map(blankRosco),game:null,tab:0};
+while(st.roscos.length<8)st.roscos.push(blankRosco(st.roscos.length));
 var hist=[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
 
@@ -374,7 +378,7 @@ function renderSetup(){
   renderLevelInfo();
   var tb=$('tabs');tb.innerHTML='';
   for(var i=0;i<st.n;i++)(function(i){var b=document.createElement('button');b.textContent=st.roscos[i].name||('Jugador '+(i+1));b.className=i===st.tab?'on':'';b.onclick=function(){st.tab=i;save();renderSetup();};tb.appendChild(b);})(i);
-  var r=st.roscos[st.tab];$('pName').value=r.name;st.bonus=st.bonus||[0,0,0,0];$('pBonus').value=st.bonus[st.tab]||0;
+  var r=st.roscos[st.tab];$('pName').value=r.name;st.bonus=st.bonus||[0,0,0,0,0,0,0,0];$('pBonus').value=st.bonus[st.tab]||0;
   var filled=r.items.filter(function(x){return x.def.trim()&&x.ans.trim()}).length;
   $('pCount').textContent=filled+' de '+LETTERS.length+' letras completas';
   var t=$('tbl');t.innerHTML='<tr><td></td><td class="hint">Tipo</td><td class="hint">Definición (la leés vos)</td><td class="hint">Respuesta</td></tr>';
@@ -403,7 +407,7 @@ $('bReroll').onclick=function(){if(!st.level)return;
   loadLevel(st.level);renderSetup();toast('Se sortearon otros roscos ✓');};
 $('secs').onchange=function(){var v=parseInt(this.value,10);if(v>=10){st.secs=v;save();}else{toast('Poné al menos 10 segundos');this.value=st.secs;}};
 $('showAns').onchange=function(){st.showAns=this.checked;save();};
-$('pBonus').onchange=function(){var v=parseInt(this.value,10);st.bonus=st.bonus||[0,0,0,0];st.bonus[st.tab]=isNaN(v)||v<0?0:v;save();};
+$('pBonus').onchange=function(){var v=parseInt(this.value,10);st.bonus=st.bonus||[0,0,0,0,0,0,0,0];st.bonus[st.tab]=isNaN(v)||v<0?0:v;save();};
 $('pName').oninput=function(){st.roscos[st.tab].name=this.value;save();var b=$('tabs').children[st.tab];if(b)b.textContent=this.value||('Jugador '+(st.tab+1));};
 $('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});markCustom(r);save();renderSetup();};
 $('bReview').onclick=function(){
@@ -445,9 +449,9 @@ $('bImport').onclick=function(){$('fImport').click();};
 $('fImport').onchange=function(){
   var f=this.files[0];if(!f)return;var rd=new FileReader();
   rd.onload=function(){try{var d=JSON.parse(rd.result);if(!d.roscos)throw 0;
-      d.roscos.forEach(function(r,i){if(i<4)st.roscos[i]={name:r.name||('Jugador '+(i+1)),items:LETTERS.map(function(l,k){var it=(r.items||[]).filter(function(x){return x.l===l})[0]||{};return {l:l,type:it.type==='contiene'?'contiene':'empieza',def:it.def||'',ans:it.ans||''};})};});
+      d.roscos.forEach(function(r,i){if(i<8)st.roscos[i]={name:r.name||('Jugador '+(i+1)),items:LETTERS.map(function(l,k){var it=(r.items||[]).filter(function(x){return x.l===l})[0]||{};return {l:l,type:it.type==='contiene'?'contiene':'empieza',def:it.def||'',ans:it.ans||''};})};});
       st.roscos.forEach(function(r){r.custom=true;});st.level=d.level||null;
-      st.n=Math.min(4,Math.max(1,d.n||d.roscos.length));if(d.secs)st.secs=d.secs;if(d.showAns!=null)st.showAns=d.showAns;st.tab=0;save();renderSetup();toast('Roscos cargados ✓');
+      st.n=Math.min(8,Math.max(1,d.n||d.roscos.length));if(d.secs)st.secs=d.secs;if(d.showAns!=null)st.showAns=d.showAns;st.tab=0;save();renderSetup();toast('Roscos cargados ✓');
     }catch(e){toast('Ese archivo no es de El Rosco');}};
   rd.readAsText(f);this.value='';
 };
@@ -522,7 +526,7 @@ function renderGame(){
     q.innerHTML='<div id="endBox"><h2>Terminó el juego</h2><div class="w">'+esc(g.winner)+'</div><div class="hint" style="font-size:17px">'+g.results.map(esc).join('<br>')+'</div>'
       +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">Preparar el próximo juego</button></div></div>';
     $('bAgain').onclick=function(){
-      st.bonus=[0,0,0,0];
+      st.bonus=[0,0,0,0,0,0,0,0];
       if(st.level)loadLevel(st.level);
       st.game=null;hist=[];save();show('setup');broadcast();
       toast(st.level?'Palabras nuevas listas: revisalas y tocá "Empezar el juego"':'Revisá los roscos y tocá "Empezar el juego"',5000);};

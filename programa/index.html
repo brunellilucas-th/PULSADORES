@@ -155,6 +155,8 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
       <h2>Rondas (tocá para sacar o poner)</h2>
       <div class="rounds" id="rounds"></div>
       <div class="row" style="margin-top:12px">
+        <label>Tiempo para responder cada pregunta <input id="qSecs" type="number" min="0" style="width:70px"> s</label>
+        <label>Tiempo por palabra en Palabras encadenadas <input id="chainSecs" type="number" min="2" style="width:60px"> s</label>
         <label>Segundos por acierto <input id="per" type="number" min="1" style="width:70px"></label>
         <label>Tiempo base de la final <input id="base" type="number" min="20" step="5" style="width:80px"> s</label>
         <label><input type="checkbox" id="showDef"> Mostrar también la consigna en la TV</label>
@@ -271,13 +273,14 @@ if(IS_TV){
         var cls=function(x){if(!R.pick)return '';if(R.pick!==x)return 'dim';return R.res==null?'pick':(R.res?'ok':'bad');};
         h=who+'<div class="tBubbles"><div class="tBub '+cls('a')+'">'+R.la+'</div><div class="tOr">o</div><div class="tBub '+cls('b')+'">'+R.lb+'</div></div>';
         if(!R.pick)h+='<div class="tSub">¿CON QUÉ LETRA QUERÉS JUGAR?</div>';
-        else if(R.res==null)h+='<div class="tSub">'+(R.ptype==='contiene'?'CONTIENE LA ':'EMPIEZA CON ')+(R.pick==='a'?R.la:R.lb)+'</div>';
-        else h+='<div class="tRes '+(R.res?'ok':'bad')+'">'+(R.res?'¡CORRECTO! +'+S.per+' s':'NO… ERA '+esc(R.ans))+'</div>';
+        else if(R.res==null)h+='<div class="tSub">'+(R.ptype==='contiene'?'CONTIENE LA ':'EMPIEZA CON ')+(R.pick==='a'?R.la:R.lb)+'</div><div class="tTimer" id="tvT"></div>';
+        else h+='<div class="tRes '+(R.res?'ok':'bad')+'">'+(R.res?'¡CORRECTO! +'+S.per+' s':(R.timeout?'¡SE ACABÓ EL TIEMPO! ERA '+esc(R.ans):'NO… ERA '+esc(R.ans)))+'</div>';
       }else if(R.type==='cuatro'){
         h=who+(R.def?'<div class="tDef">'+esc(R.def)+'</div>':'<div class="tSub">🎙 ESCUCHÁ LA PREGUNTA</div>')+'<div class="tOpts">'+R.opts.map(function(o,i){
           var c='';if(R.pick!=null){if(i===R.corr)c='ok';else if(i===R.pick)c='bad';else c='dim';}
           return '<div class="tOpt '+c+'"><i>'+'ABCD'[i]+'</i>'+esc(o)+'</div>';}).join('')+'</div>';
-        if(R.pick!=null)h+='<div class="tRes '+(R.pick===R.corr?'ok':'bad')+'">'+(R.pick===R.corr?'¡CORRECTO! +'+S.per+' s':'INCORRECTO')+'</div>';
+        if(R.pick!=null)h+='<div class="tRes '+(R.pick===R.corr?'ok':'bad')+'">'+(R.pick===R.corr?'¡CORRECTO! +'+S.per+' s':(R.timeout?'¡SE ACABÓ EL TIEMPO!':'INCORRECTO'))+'</div>';
+        else h+='<div class="tTimer" id="tvT"></div>';
       }else if(R.type==='cadena'){
         if(R.done){h='<div class="tSub">GANÓ LA CADENA</div><div class="tTitle">'+(R.winner!=null?esc(S.names[R.winner]):'—')+'</div><div class="tValue">'+(R.winner!=null&&S.names.length>1?'+10 s de premio':'')+'</div>';}
         else{h=who+'<div class="tSub">'+esc(R.cat.toUpperCase())+' · PALABRA QUE EMPIECE CON</div><div class="tChain">'+R.letter+'</div>'
@@ -286,13 +289,14 @@ if(IS_TV){
         h=who+(R.def?'<div class="tDef">'+esc(R.def)+'</div>':'<div class="tSub">🎙 ESCUCHÁ LA DEFINICIÓN</div>')+'<div class="tTiles">'+R.word.split('').map(function(ch,i){
           var on=R.shown.indexOf(i)>=0,c=R.res==null?(on?'on':''):(R.res?'full':(on?'on':'miss'));
           return '<div class="tTile '+c+'">'+(on||R.res!=null?esc(ch):'')+'</div>';}).join('')+'</div>';
-        h+=R.res==null?'<div class="tValue">Vale '+R.value+' segundos</div>':'<div class="tRes '+(R.res?'ok':'bad')+'">'+(R.res?'¡CORRECTO! +'+R.won+' s':'NO LA ADIVINÓ')+'</div>';
+        h+=R.res==null?'<div class="tValue">Vale '+R.value+' segundos</div><div class="tTimer" id="tvT"></div>':'<div class="tRes '+(R.res?'ok':'bad')+'">'+(R.res?'¡CORRECTO! +'+R.won+' s':(R.timeout?'¡SE ACABÓ EL TIEMPO!':'NO LA ADIVINÓ'))+'</div>';
       }
     }
     m.innerHTML=h;tickTV();
   }
-  function tickTV(){var t=$('tvT');if(!t)return;var l=left();if(l==null){t.textContent='';return;}
-    var s=Math.ceil(l/1000);t.textContent=s;t.className='tTimer'+(s<=3?' low':'');
+  function tickTV(){var t=$('tvT');if(!t)return;var l=left(),R=S&&S.R,clock=R&&R.type!=='cadena';
+    if(l==null){t.textContent=(clock&&R.qSecs>0)?'⏱ '+R.qSecs:'';t.className='tTimer';return;}
+    var s=Math.ceil(l/1000);t.textContent=(clock?'⏱ ':'')+s;t.className='tTimer'+(s<=3?' low':'');
     if(s<=3&&s>0&&lastTick!==s){lastTick=s;tone(1000,.06,'square',.12);}}
   setInterval(tickTV,100);
   $('bFull').onclick=function(){unlock();var d=document.documentElement;if(document.fullscreenElement)document.exitFullscreen();else if(d.requestFullscreen)d.requestFullscreen();};
@@ -359,7 +363,7 @@ function renderSetup(){
   ORDER.forEach(function(k,ix){var d=document.createElement('div');d.className='rd'+(st.on[k]?' on':'');
     d.innerHTML='<span class="ck">'+(st.on[k]?'✅':'⬜')+'</span><b>'+(ix+1)+'. '+ROUNDS[k].name+'</b><p>'+ROUNDS[k].rules+'</p>';
     d.onclick=function(){st.on[k]=!st.on[k];save();renderSetup();};rd.appendChild(d);});
-  $('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;$('showDef').checked=!!st.showDef;
+  $('qSecs').value=st.qSecs!=null?st.qSecs:15;$('chainSecs').value=st.chainSecs||6;$('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;$('showDef').checked=!!st.showDef;
 }
 $('nP').onchange=function(){st.n=Number(this.value);save();renderSetup();};
 Array.prototype.forEach.call(document.querySelectorAll('#mode button'),function(b){b.onclick=function(){st.teamMode=b.dataset.m==='team';save();renderSetup();};});
@@ -376,6 +380,8 @@ $('bRandom').onclick=function(){
 };
 $('showDef').onchange=function(){st.showDef=this.checked;save();};
 Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.onclick=function(){st.level=b.dataset.l;save();renderSetup();};});
+$('qSecs').onchange=function(){var v=parseInt(this.value,10);st.qSecs=isNaN(v)||v<0?15:v;save();};
+$('chainSecs').onchange=function(){var v=parseInt(this.value,10);st.chainSecs=v>=2?v:6;save();};
 $('per').onchange=function(){var v=parseInt(this.value,10);if(v>0){st.per=v;save();}};
 $('base').onchange=function(){var v=parseInt(this.value,10);if(v>=20){st.base=v;save();}};
 $('cat').onchange=function(){st.cat=this.value;save();};
@@ -399,36 +405,48 @@ function buildRound(type){
 function cur(){var R=st.R;return R&&R.steps?R.steps[R.s]:null;}
 function snap(){hist.push(JSON.stringify({secs:st.secs,R:st.R,phase:st.phase,ri:st.ri,used:st.used}));if(hist.length>100)hist.shift();}
 function undo(){if(!hist.length){toast('No hay nada para volver atrás');return;}var h=JSON.parse(hist.pop());
-  st.secs=h.secs;st.R=h.R;st.phase=h.phase;st.ri=h.ri;st.used=h.used;if(st.R&&st.R.type==='cadena'){st.R.running=false;st.R.tEnd=null;}
+  st.secs=h.secs;st.R=h.R;st.phase=h.phase;st.ri=h.ri;st.used=h.used;if(st.R&&st.R.type!=='cadena')st.R.tEnd=null;if(st.R&&st.R.type==='cadena'){st.R.running=false;st.R.tEnd=null;}
   save();render();toast('↶ Volviste un paso atrás');}
 function startRound(){snap();st.R=buildRound(active()[st.ri]);st.phase='play';save();render();}
 function endRound(){snap();stopReveal();if(st.R&&st.R.type==='cadena'){st.R.running=false;st.R.tEnd=null;}st.phase='summary';save();render();emit('round');}
 function nextRound(){snap();st.ri++;st.R=null;if(st.ri>=active().length){st.phase='final';}else st.phase='intro';save();render();emit('round');}
-function advance(){var R=st.R;if(R.s<R.steps.length-1){R.s++;}else{endRound();return;}save();render();}
+function qSecs(){return st.qSecs!=null?st.qSecs:15;}
+// arranca el reloj de la pregunta (cuando el anfitrión terminó de leerla)
+function qStart(){var R=st.R,c=cur();if(!R||!c||qSecs()<=0||R.tEnd)return;
+  if(R.type==='dos'&&(!c.pick||c.res!=null))return;if(R.type==='cuatro'&&c.pick!=null)return;if(R.type==='letra'&&c.res!=null)return;
+  R.tEnd=Date.now()+qSecs()*1000;save();render();emit('pick');}
+function qStop(){if(st.R&&st.R.type!=='cadena')st.R.tEnd=null;}
+function advance(){var R=st.R;qStop();if(R.s<R.steps.length-1){R.s++;}else{endRound();return;}save();render();}
 
 /* Dos letras */
 function dosPick(w){var c=cur();if(!c||c.pick)return;snap();c.pick=w;save();render();emit('pick');}
-function dosRes(ok){var c=cur();if(!c||!c.pick||c.res!=null)return;snap();c.res=ok;if(ok)st.secs[c.p]+=st.per;save();render();emit(ok?'ok':'bad');}
+function dosRes(ok,timeout){var c=cur();if(!c||!c.pick||c.res!=null)return;if(!timeout)snap();qStop();c.res=ok;c.timeout=!!timeout;if(ok)st.secs[c.p]+=st.per;save();render();emit(ok?'ok':'bad');}
 /* Una de cuatro */
-function cuatroPick(i){var c=cur();if(!c||c.pick!=null)return;snap();c.pick=i;var ok=i===c.corr;if(ok)st.secs[c.p]+=st.per;save();render();emit(ok?'ok':'bad');}
+function cuatroPick(i,timeout){var c=cur();if(!c||c.pick!=null)return;if(!timeout)snap();qStop();c.pick=i;c.timeout=!!timeout;var ok=i===c.corr;if(ok)st.secs[c.p]+=st.per;save();render();emit(ok?'ok':'bad');}
 /* Letra por letra */
 var revT=null;
 function letraValue(c){return Math.max(2,12-c.shown.length);}
 function reveal(){var c=cur();if(!c||c.res!=null)return;if(c.shown.length>=c.word.length-1){stopReveal();return;}
   c.shown.push(c.order[c.shown.length]);save();render();emit('reveal');}
-function startReveal(){var c=cur();if(!c||c.res!=null)return;if(revT){stopReveal();render();return;}reveal();revT=setInterval(reveal,3000);render();}
+function startReveal(){var c=cur();if(!c||c.res!=null)return;if(revT){stopReveal();render();return;}reveal();revT=setInterval(reveal,3000);if(!st.R.tEnd&&qSecs()>0){st.R.tEnd=Date.now()+qSecs()*1000;save();}render();}
 function stopReveal(){if(revT){clearInterval(revT);revT=null;}}
-function letraRes(ok){var c=cur();if(!c||c.res!=null)return;snap();stopReveal();c.res=ok;if(ok){c.won=letraValue(c);st.secs[c.p]+=c.won;}save();render();emit(ok?'ok':'bad');}
+function letraRes(ok,timeout){var c=cur();if(!c||c.res!=null)return;if(!timeout)snap();stopReveal();qStop();c.res=ok;c.timeout=!!timeout;if(ok){c.won=letraValue(c);st.secs[c.p]+=c.won;}save();render();emit(ok?'ok':'bad');}
 /* Palabras encadenadas */
-var CHAIN_SECS=6;
-function chainStart(){var R=st.R;if(R.done||R.running)return;R.running=true;R.tEnd=Date.now()+CHAIN_SECS*1000;save();render();}
+function chainSecs(){return st.chainSecs||6;}
+function chainStart(){var R=st.R;if(R.done||R.running)return;R.running=true;R.tEnd=Date.now()+chainSecs()*1000;save();render();}
 function chainPass(){var R=st.R;R.turn=(R.turn+1)%R.alive.length;}
 function chainValid(letter){var R=st.R;if(R.done)return;snap();var p=R.alive[R.turn];st.secs[p]+=2;R.hist.push(R.letter);R.letter=letter;chainPass();
-  R.running=true;R.tEnd=Date.now()+CHAIN_SECS*1000;save();render();emit('ok');}
+  R.running=true;R.tEnd=Date.now()+chainSecs()*1000;save();render();emit('ok');}
 function chainFail(timeout){var R=st.R;if(R.done)return;if(!timeout)snap();var p=R.alive[R.turn];R.alive.splice(R.turn,1);R.running=false;R.tEnd=null;
   if(R.turn>=R.alive.length)R.turn=0;
   if(R.alive.length<=1&&st.n>1||R.alive.length===0){R.done=true;R.winner=R.alive.length?R.alive[0]:p;if(st.n>1&&R.alive.length)st.secs[R.winner]+=10;}
   save();render();emit(timeout?'timeout':'bad');}
+setInterval(function(){
+  var R=st.R;if(st.phase!=='play'||!R||R.type==='cadena'||!R.tEnd)return;
+  var l=R.tEnd-Date.now(),c=cur();
+  if(l<=0){snap();if(R.type==='dos')dosRes(false,true);else if(R.type==='cuatro')cuatroPick(-1,true);else if(R.type==='letra')letraRes(false,true);toast('⏱ ¡Se acabó el tiempo!',2000);return;}
+  var t=$('qT');if(t){var sx=Math.ceil(l/1000);t.textContent='⏱ '+sx+' s';t.className='timer'+(sx<=5?' low':'');}
+},100);
 setInterval(function(){
   var R=st.R;if(st.phase!=='play'||!R||R.type!=='cadena'||!R.running)return;
   var l=R.tEnd-Date.now();if(l<=0){snap();chainFail(true);return;}
@@ -488,11 +506,12 @@ function render(){
     if(!c.pick){h+='<p class="hint" style="font-size:16px">Preguntale con qué letra quiere jugar:</p><div class="letters2"><button id="pA">'+la.l+'<kbd>←</kbd></button><button id="pB">'+lb.l+'<kbd>→</kbd></button></div>';
       k.innerHTML='<b>←</b> elige la letra de la izquierda · <b>→</b> la de la derecha · <b>↑</b> volver atrás';}
     else{h+='<div class="big"><b style="color:var(--gold)">'+(pk.type==='contiene'?'CONTIENE LA ':'EMPIEZA CON ')+pk.l+':</b> '+esc(pk.def)+'</div><div class="ans">Respuesta: <b>'+esc(pk.ans)+'</b></div>';
-      if(c.res==null){h+='<div class="acts"><button class="red" id="bBad">✕ Error<kbd>←</kbd></button><button class="green" id="bOk">✓ Acierto<kbd>→</kbd></button></div>';
-        k.innerHTML='<b>→</b> acierto · <b>←</b> error · <b>↑</b> volver atrás';}
-      else{h+='<div class="big" style="color:'+(c.res?'var(--ok)':'var(--bad)')+';font-weight:900">'+(c.res?'✓ Acierto +'+st.per+' s':'✕ Error')+'</div><button class="violet" id="bNext" style="width:100%;font-size:19px;padding:15px">Siguiente <kbd>Espacio</kbd></button>';
+      if(c.res==null){h+='<div class="row" style="margin-top:12px;gap:16px"><span class="timer" id="qT">'+(R.tEnd?'':(qSecs()>0?'⏱ '+qSecs()+' s':'sin límite de tiempo'))+'</span>'+(!R.tEnd&&qSecs()>0?'<button class="blue" id="bQ">▶ Leí la pregunta: arrancar el tiempo <kbd>Espacio</kbd></button>':'')+'</div>'+'<div class="acts"><button class="red" id="bBad">✕ Error<kbd>←</kbd></button><button class="green" id="bOk">✓ Acierto<kbd>→</kbd></button></div>';
+        k.innerHTML='<b>Espacio</b> arrancar el tiempo · <b>→</b> acierto · <b>←</b> error · <b>↑</b> volver atrás';}
+      else{h+='<div class="big" style="color:'+(c.res?'var(--ok)':'var(--bad)')+';font-weight:900">'+(c.res?'✓ Acierto +'+st.per+' s':(c.timeout?'⏱ Se acabó el tiempo':'✕ Error'))+'</div><button class="violet" id="bNext" style="width:100%;font-size:19px;padding:15px">Siguiente <kbd>Espacio</kbd></button>';
         k.innerHTML='<b>Espacio</b> o <b>→</b>: siguiente · <b>↑</b> volver atrás';}}
     m.innerHTML=h;
+    if($('bQ'))$('bQ').onclick=qStart;
     if($('pA')){$('pA').onclick=function(){dosPick('a');};$('pB').onclick=function(){dosPick('b');};}
     if($('bOk')){$('bOk').onclick=function(){dosRes(true);};$('bBad').onclick=function(){dosRes(false);};}
     if($('bNext'))$('bNext').onclick=advance;
@@ -500,19 +519,22 @@ function render(){
     h='<div class="rtitle">Una de cuatro · pregunta '+(Math.floor(R.s/st.n)+1)+' de '+(R.steps.length/st.n)+'</div><div class="who">Juega <b>'+esc(st.names[c.p])+'</b></div><div class="big">'+esc(c.def)+'</div><div class="ans">Respuesta: <b>'+esc(c.ans)+'</b></div>'
       +'<div class="opts">'+c.opts.map(function(o,i){var cl=i===c.corr?'corr':'';if(c.pick!=null&&i===c.pick)cl=i===c.corr?'pick-ok':'pick-bad';
         return '<button class="'+cl+'" data-i="'+i+'">'+'ABCD'[i]+'. '+esc(o)+'<kbd>'+(i+1)+'</kbd></button>';}).join('')+'</div>';
-    if(c.pick!=null)h+='<button class="violet" id="bNext" style="width:100%;font-size:19px;padding:15px;margin-top:12px">Siguiente <kbd>Espacio</kbd></button>';
-    k.innerHTML=c.pick==null?'Tocá la opción que eligió o apretá <b>1, 2, 3 o 4</b> · <b>↑</b> volver atrás':'<b>Espacio</b> o <b>→</b>: siguiente · <b>↑</b> volver atrás';
+    if(c.pick!=null)h+=(c.timeout?'<div class="big" style="color:var(--bad);font-weight:900">⏱ Se acabó el tiempo</div>':'')+'<button class="violet" id="bNext" style="width:100%;font-size:19px;padding:15px;margin-top:12px">Siguiente <kbd>Espacio</kbd></button>';
+    else h+='<div class="row" style="margin-top:12px;gap:16px"><span class="timer" id="qT">'+(R.tEnd?'':(qSecs()>0?'⏱ '+qSecs()+' s':'sin límite de tiempo'))+'</span>'+(!R.tEnd&&qSecs()>0?'<button class="blue" id="bQ">▶ Leí la pregunta: arrancar el tiempo <kbd>Espacio</kbd></button>':'')+'</div>';
+    k.innerHTML=c.pick==null?'<b>Espacio</b> arrancar el tiempo · tocá la opción que eligió o apretá <b>1, 2, 3 o 4</b> · <b>↑</b> volver atrás':'<b>Espacio</b> o <b>→</b>: siguiente · <b>↑</b> volver atrás';
     m.innerHTML=h;
     Array.prototype.forEach.call(m.querySelectorAll('.opts button'),function(b){b.onclick=function(){cuatroPick(Number(b.dataset.i));};});
+    if($('bQ'))$('bQ').onclick=qStart;
     if($('bNext'))$('bNext').onclick=advance;
   }else if(R.type==='letra'){
     h='<div class="rtitle">Letra por letra · palabra '+(Math.floor(R.s/st.n)+1)+' de '+(R.steps.length/st.n)+'</div><div class="who">Juega <b>'+esc(st.names[c.p])+'</b></div><div class="big">'+esc(c.def)+'</div><div class="ans">Respuesta: <b>'+esc(c.word)+'</b></div>'
       +'<div class="tiles">'+c.word.split('').map(function(ch,i){var on=c.shown.indexOf(i)>=0;return '<div class="tile'+(on?' on':'')+'">'+(on?esc(ch):'')+'</div>';}).join('')+'</div>';
     if(c.res==null){h+='<div class="ans">Vale ahora: <b style="color:var(--gold)">'+letraValue(c)+' s</b> '+(revT?'· destapando una letra cada 3 s':'')+'</div>'
+      +'<div style="margin-top:8px"><span class="timer" id="qT">'+(R.tEnd?'':(qSecs()>0?'⏱ '+qSecs()+' s (arranca con las letras)':''))+'</span></div>'
       +'<button class="blue" id="bRev" style="width:100%;margin-top:10px">'+(revT?'⏸ Pausar':'▶ Empezar a destapar letras')+' <kbd>Espacio</kbd></button>'
       +'<div class="acts three"><button class="red" id="bBad">✕ Error<kbd>←</kbd></button><button class="violet" id="bOne">+1 letra<kbd>↓</kbd></button><button class="green" id="bOk">✓ Acierto<kbd>→</kbd></button></div>';
       k.innerHTML='<b>Espacio</b> destapar letras solas / pausar · <b>↓</b> destapar una · <b>→</b> acierto · <b>←</b> error · <b>↑</b> volver atrás';}
-    else{h+='<div class="big" style="color:'+(c.res?'var(--ok)':'var(--bad)')+';font-weight:900">'+(c.res?'✓ Acierto +'+c.won+' s':'✕ No la adivinó')+'</div><button class="violet" id="bNext" style="width:100%;font-size:19px;padding:15px">Siguiente <kbd>Espacio</kbd></button>';
+    else{h+='<div class="big" style="color:'+(c.res?'var(--ok)':'var(--bad)')+';font-weight:900">'+(c.res?'✓ Acierto +'+c.won+' s':(c.timeout?'⏱ Se acabó el tiempo':'✕ No la adivinó'))+'</div><button class="violet" id="bNext" style="width:100%;font-size:19px;padding:15px">Siguiente <kbd>Espacio</kbd></button>';
       k.innerHTML='<b>Espacio</b> o <b>→</b>: siguiente · <b>↑</b> volver atrás';}
     m.innerHTML=h;
     if($('bRev')){$('bRev').onclick=startReveal;$('bOne').onclick=function(){snap();reveal();};$('bOk').onclick=function(){letraRes(true);};$('bBad').onclick=function(){letraRes(false);};}
@@ -547,10 +569,11 @@ document.addEventListener('keydown',function(e){
   if(st.phase!=='play'||!R)return;
   if(R.type==='dos'){
     if(!c.pick){if(K==='ArrowLeft'){e.preventDefault();dosPick('a');}else if(K==='ArrowRight'){e.preventDefault();dosPick('b');}}
-    else if(c.res==null){if(K==='ArrowRight'){e.preventDefault();dosRes(true);}else if(K==='ArrowLeft'){e.preventDefault();dosRes(false);}}
+    else if(c.res==null){if(K==='ArrowRight'){e.preventDefault();dosRes(true);}else if(K==='ArrowLeft'){e.preventDefault();dosRes(false);}else if(K===' '){e.preventDefault();qStart();}}
     else if(K===' '||K==='ArrowRight'){e.preventDefault();advance();}
   }else if(R.type==='cuatro'){
     if(c.pick==null&&/^[1-4]$/.test(K))cuatroPick(Number(K)-1);
+    else if(c.pick==null&&K===' '){e.preventDefault();qStart();}
     else if(c.pick!=null&&(K===' '||K==='ArrowRight')){e.preventDefault();advance();}
   }else if(R.type==='letra'){
     if(c.res==null){if(K===' '){e.preventDefault();startReveal();}else if(K==='ArrowDown'){e.preventDefault();snap();reveal();}
@@ -571,13 +594,15 @@ function broadcast(){
   var list=active(),type=list[st.ri],R=st.R,c=cur(),tv={phase:st.phase,names:st.names.slice(0,st.n),members:st.teamMode?(st.members||[]).slice(0,st.n):null,secs:st.secs?st.secs.slice(0,st.n):[0,0,0,0,0,0,0,0].slice(0,st.n),per:st.per,base:st.base,
     roundName:type?ROUNDS[type].name:'',rules:type?ROUNDS[type].rules:'',roundNo:st.ri+1,roundTotal:list.length,nextName:list[st.ri+1]?ROUNDS[list[st.ri+1]].name:''};
   if(st.phase==='final')tv.roundName='La gran final';
+  var addT=function(){if(tv.R&&R&&R.type!=='cadena'){tv.R.tEnd=!!R.tEnd;tv.R.tLeft=R.tEnd?R.tEnd-Date.now():0;tv.R.qSecs=qSecs();}};
   if(st.phase==='play'&&R){
-    if(R.type==='dos'){var pk=c.pick?(c.pick==='a'?c.a:c.b):null;tv.R={type:'dos',p:c.p,la:c.a.l,lb:c.b.l,pick:c.pick,res:c.res,ptype:pk?pk.type:'',ans:(pk&&c.res!=null)?pk.ans:''};tv.act=c.p;}
-    else if(R.type==='cuatro'){tv.R={type:'cuatro',p:c.p,def:st.showDef?c.def:'',opts:c.opts,pick:c.pick,corr:c.pick!=null?c.corr:-1};tv.act=c.p;}
-    else if(R.type==='letra'){tv.R={type:'letra',p:c.p,def:st.showDef?c.def:'',word:c.res!=null?c.word:c.word.replace(/./g,function(ch,i){return c.shown.indexOf(i)>=0?ch:'·';}),shown:c.shown,res:c.res,won:c.won,value:letraValue(c)};tv.act=c.p;}
+    if(R.type==='dos'){var pk=c.pick?(c.pick==='a'?c.a:c.b):null;tv.R={type:'dos',p:c.p,la:c.a.l,lb:c.b.l,pick:c.pick,res:c.res,timeout:!!c.timeout,ptype:pk?pk.type:'',ans:(pk&&c.res!=null)?pk.ans:''};tv.act=c.p;}
+    else if(R.type==='cuatro'){tv.R={type:'cuatro',p:c.p,def:st.showDef?c.def:'',opts:c.opts,pick:c.pick,timeout:!!c.timeout,corr:c.pick!=null?c.corr:-1};tv.act=c.p;}
+    else if(R.type==='letra'){tv.R={type:'letra',p:c.p,timeout:!!c.timeout,def:st.showDef?c.def:'',word:c.res!=null?c.word:c.word.replace(/./g,function(ch,i){return c.shown.indexOf(i)>=0?ch:'·';}),shown:c.shown,res:c.res,won:c.won,value:letraValue(c)};tv.act=c.p;}
     else if(R.type==='cadena'){tv.R={type:'cadena',p:R.done?R.winner:R.alive[R.turn],letter:R.letter,hist:R.hist,cat:st.cat,done:R.done,winner:R.winner,tEnd:!!R.tEnd,tLeft:R.tEnd?R.tEnd-Date.now():0};
       tv.act=R.done?R.winner:R.alive[R.turn];tv.out=players().filter(function(p){return R.alive.indexOf(p)<0&&!R.done;});}
   }
+  addT();
   post({type:'state',state:tv});
 }
 function emit(kind){post({type:'event',id:++evN+'-'+Date.now(),kind:kind});}

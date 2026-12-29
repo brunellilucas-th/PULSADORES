@@ -149,6 +149,7 @@ body.tv{overflow:hidden;cursor:default;
       <div class="tabs" id="tabs"></div>
       <div class="row" style="margin-bottom:12px">
         <label>Nombre <input id="pName" maxlength="24" style="width:220px"></label>
+        <label>Segundos extra <input id="pBonus" type="number" min="0" style="width:80px"></label>
         <span class="hint" id="pCount"></span>
       </div>
       <table id="tbl"></table>
@@ -373,7 +374,7 @@ function renderSetup(){
   renderLevelInfo();
   var tb=$('tabs');tb.innerHTML='';
   for(var i=0;i<st.n;i++)(function(i){var b=document.createElement('button');b.textContent=st.roscos[i].name||('Jugador '+(i+1));b.className=i===st.tab?'on':'';b.onclick=function(){st.tab=i;save();renderSetup();};tb.appendChild(b);})(i);
-  var r=st.roscos[st.tab];$('pName').value=r.name;
+  var r=st.roscos[st.tab];$('pName').value=r.name;st.bonus=st.bonus||[0,0,0,0];$('pBonus').value=st.bonus[st.tab]||0;
   var filled=r.items.filter(function(x){return x.def.trim()&&x.ans.trim()}).length;
   $('pCount').textContent=filled+' de '+LETTERS.length+' letras completas';
   var t=$('tbl');t.innerHTML='<tr><td></td><td class="hint">Tipo</td><td class="hint">Definición (la leés vos)</td><td class="hint">Respuesta</td></tr>';
@@ -402,6 +403,7 @@ $('bReroll').onclick=function(){if(!st.level)return;
   loadLevel(st.level);renderSetup();toast('Se sortearon otros roscos ✓');};
 $('secs').onchange=function(){var v=parseInt(this.value,10);if(v>=10){st.secs=v;save();}else{toast('Poné al menos 10 segundos');this.value=st.secs;}};
 $('showAns').onchange=function(){st.showAns=this.checked;save();};
+$('pBonus').onchange=function(){var v=parseInt(this.value,10);st.bonus=st.bonus||[0,0,0,0];st.bonus[st.tab]=isNaN(v)||v<0?0:v;save();};
 $('pName').oninput=function(){st.roscos[st.tab].name=this.value;save();var b=$('tabs').children[st.tab];if(b)b.textContent=this.value||('Jugador '+(st.tab+1));};
 $('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});markCustom(r);save();renderSetup();};
 $('bReview').onclick=function(){
@@ -453,7 +455,7 @@ $('fImport').onchange=function(){
 /* ---------- Juego ---------- */
 function newGame(){
   st.game={phase:'play',turn:0,running:false,runStart:0,runLeft:0,
-    pl:st.roscos.slice(0,st.n).map(function(){return {status:LETTERS.map(function(){return 'p'}),idx:0,left:st.secs*1000,done:false,reason:''};})};
+    pl:st.roscos.slice(0,st.n).map(function(r,i){return {status:LETTERS.map(function(){return 'p'}),idx:0,left:(st.secs+((st.bonus&&st.bonus[i])||0))*1000,done:false,reason:''};})};
   hist=[];
 }
 function G(){return st.game;}
@@ -520,6 +522,7 @@ function renderGame(){
     q.innerHTML='<div id="endBox"><h2>Terminó el juego</h2><div class="w">'+esc(g.winner)+'</div><div class="hint" style="font-size:17px">'+g.results.map(esc).join('<br>')+'</div>'
       +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">Preparar el próximo juego</button></div></div>';
     $('bAgain').onclick=function(){
+      st.bonus=[0,0,0,0];
       if(st.level)loadLevel(st.level);
       st.game=null;hist=[];save();show('setup');broadcast();
       toast(st.level?'Palabras nuevas listas: revisalas y tocá "Empezar el juego"':'Revisá los roscos y tocá "Empezar el juego"',5000);};
@@ -595,6 +598,8 @@ $('bOpenTV').onclick=function(){
 };
 
 // arranque: la primera vez ya vienen cargados los roscos de nivel Fácil
+if(st.pendingDraw){st.pendingDraw=false;if(st.level)loadLevel(st.level);save();
+  setTimeout(function(){toast('Final de La Gran Ronda: revisá los roscos y tocá "Empezar el juego". Los segundos ganados ya están cargados.',7000);},300);}
 if(!st.level&&!st.roscos.some(function(r){return r.items.some(function(x){return x.def.trim();});})){loadLevel('facil');}
 if(st.game&&st.game.running){st.game.running=false;st.game.pl[st.game.turn].left=Math.max(0,st.game.runLeft-(Date.now()-st.game.runStart));}
 show(st.game&&st.game.phase?'game':'setup');

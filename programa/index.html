@@ -35,6 +35,9 @@ h2{margin:0 0 12px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;
 .rd.on{border-color:var(--vio)}
 .rd b{font-size:17px} .rd p{margin:6px 0 0;font-size:13px;color:var(--mut);line-height:1.4}
 .rd .ck{float:right;font-size:18px}
+.seg{display:inline-flex;background:var(--card2);border-radius:12px;padding:4px;gap:4px}
+.seg button{background:none;color:var(--mut);padding:9px 16px}
+.seg button.on{background:var(--vio);color:#fff}
 .names{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .score{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px}
 .sc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
@@ -133,7 +136,13 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
   <section id="setup">
     <div class="card">
       <h2>Participantes</h2>
-      <div class="row" style="margin-bottom:12px"><label>Cantidad <select id="nP"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
+      <div class="row" style="margin-bottom:12px"><b style="font-size:17px">¿Se juega por equipos?</b>
+        <div class="seg" id="mode"><button data-m="ind">👤 Individual</button><button data-m="team">👥 Por equipos</button></div></div>
+      <div id="teamBox" class="hidden" style="margin-bottom:12px">
+        <label style="display:block">Todos los jugadores, separados por coma<input id="pool" style="width:100%;margin-top:4px" placeholder="Ej: Ana, Beto, Caro, Dani, Eli, Fede"></label>
+        <div class="row" style="margin-top:8px"><button class="violet" id="bRandom">🎲 Armar equipos al azar</button><span class="hint">Se reparten en la cantidad de equipos que elijas abajo. Después podés cambiar nombres e integrantes a mano.</span></div>
+      </div>
+      <div class="row" style="margin-bottom:12px"><label><span id="nLabel">Cantidad</span> <select id="nP"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
       <div class="names" id="names"></div>
     </div>
     <div class="card">
@@ -148,6 +157,7 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
       <div class="row" style="margin-top:12px">
         <label>Segundos por acierto <input id="per" type="number" min="1" style="width:70px"></label>
         <label>Tiempo base de la final <input id="base" type="number" min="20" step="5" style="width:80px"> s</label>
+        <label><input type="checkbox" id="showDef"> Mostrar también la consigna en la TV</label>
         <label>Categoría de Palabras encadenadas <select id="cat"><option>Cualquier palabra</option><option>Animales</option><option>Países y ciudades</option><option>Comidas y bebidas</option><option>Cosas de la casa</option><option>Nombres de persona</option></select></label>
       </div>
       <p class="hint" style="margin:10px 0 0">Todos los segundos que se ganen en las rondas se suman al tiempo base de cada uno en la final: <b>El Rosco</b>.</p>
@@ -244,7 +254,7 @@ if(IS_TV){
     var b=$('tvBoard');b.innerHTML='';b.classList.toggle('many',S.names.length>4);
     S.names.forEach(function(n,i){var d=document.createElement('div');
       d.className='tsc'+(S.act===i?' act':'')+(S.out&&S.out.indexOf(i)>=0?' out':'');
-      d.innerHTML='<div class="n">'+esc(n)+'</div><div class="s">'+S.secs[i]+' <small>s</small></div>';b.appendChild(d);});
+      d.innerHTML='<div class="n">'+esc(n)+'</div>'+(S.members&&S.members[i]?'<div style="font-size:1.9vh;color:#cfc6ff">'+esc(S.members[i])+'</div>':'')+'<div class="s">'+S.secs[i]+' <small>s</small></div>';b.appendChild(d);});
   }
   function render(){
     var w=$('tvWait'),m=$('tvMain');
@@ -264,7 +274,7 @@ if(IS_TV){
         else if(R.res==null)h+='<div class="tSub">'+(R.ptype==='contiene'?'CONTIENE LA ':'EMPIEZA CON ')+(R.pick==='a'?R.la:R.lb)+'</div>';
         else h+='<div class="tRes '+(R.res?'ok':'bad')+'">'+(R.res?'¡CORRECTO! +'+S.per+' s':'NO… ERA '+esc(R.ans))+'</div>';
       }else if(R.type==='cuatro'){
-        h=who+'<div class="tDef">'+esc(R.def)+'</div><div class="tOpts">'+R.opts.map(function(o,i){
+        h=who+(R.def?'<div class="tDef">'+esc(R.def)+'</div>':'<div class="tSub">🎙 ESCUCHÁ LA PREGUNTA</div>')+'<div class="tOpts">'+R.opts.map(function(o,i){
           var c='';if(R.pick!=null){if(i===R.corr)c='ok';else if(i===R.pick)c='bad';else c='dim';}
           return '<div class="tOpt '+c+'"><i>'+'ABCD'[i]+'</i>'+esc(o)+'</div>';}).join('')+'</div>';
         if(R.pick!=null)h+='<div class="tRes '+(R.pick===R.corr?'ok':'bad')+'">'+(R.pick===R.corr?'¡CORRECTO! +'+S.per+' s':'INCORRECTO')+'</div>';
@@ -273,7 +283,7 @@ if(IS_TV){
         else{h=who+'<div class="tSub">'+esc(R.cat.toUpperCase())+' · PALABRA QUE EMPIECE CON</div><div class="tChain">'+R.letter+'</div>'
           +'<div class="tTimer" id="tvT"></div>'+(R.hist.length?'<div class="tHist">'+R.hist.slice(-14).join(' → ')+'</div>':'');}
       }else if(R.type==='letra'){
-        h=who+'<div class="tDef">'+esc(R.def)+'</div><div class="tTiles">'+R.word.split('').map(function(ch,i){
+        h=who+(R.def?'<div class="tDef">'+esc(R.def)+'</div>':'<div class="tSub">🎙 ESCUCHÁ LA DEFINICIÓN</div>')+'<div class="tTiles">'+R.word.split('').map(function(ch,i){
           var on=R.shown.indexOf(i)>=0,c=R.res==null?(on?'on':''):(R.res?'full':(on?'on':'miss'));
           return '<div class="tTile '+c+'">'+(on||R.res!=null?esc(ch):'')+'</div>';}).join('')+'</div>';
         h+=R.res==null?'<div class="tValue">Vale '+R.value+' segundos</div>':'<div class="tRes '+(R.res?'ok':'bad')+'">'+(R.res?'¡CORRECTO! +'+R.won+' s':'NO LA ADIVINÓ')+'</div>';
@@ -336,19 +346,35 @@ function renderSetup(){
   $('nP').value=String(st.n);
   var nm=$('names');nm.innerHTML='';
   st.members=st.members||['','','','','','','',''];
-  for(var i=0;i<st.n;i++)(function(i){var l=document.createElement('label');l.innerHTML='Jugador o equipo '+(i+1)+'<br>';
+  var team=!!st.teamMode;
+  Array.prototype.forEach.call(document.querySelectorAll('#mode button'),function(b){b.classList.toggle('on',(b.dataset.m==='team')===team);});
+  $('teamBox').classList.toggle('hidden',!team);$('nLabel').textContent=team?'Cantidad de equipos':'Cantidad de jugadores';$('pool').value=st.pool||'';
+  for(var i=0;i<st.n;i++)(function(i){var l=document.createElement('label');l.innerHTML=(team?'Equipo ':'Jugador ')+(i+1)+'<br>';
     var inp=document.createElement('input');inp.value=st.names[i];inp.maxLength=20;inp.style.width='100%';
     inp.oninput=function(){st.names[i]=inp.value;save();};l.appendChild(inp);
-    var mi=document.createElement('input');mi.value=st.members[i]||'';mi.placeholder='Integrantes (opcional): Ana, Beto…';mi.style.cssText='width:100%;margin-top:6px;font-size:14px';
-    mi.oninput=function(){st.members[i]=mi.value;save();};l.appendChild(mi);nm.appendChild(l);})(i);
+    var mi=document.createElement('input');mi.value=st.members[i]||'';mi.placeholder='Integrantes: Ana, Beto…';mi.style.cssText='width:100%;margin-top:6px;font-size:14px';
+    mi.oninput=function(){st.members[i]=mi.value;save();};if(team)l.appendChild(mi);nm.appendChild(l);})(i);
   Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.classList.toggle('on',b.dataset.l===st.level);});
   var rd=$('rounds');rd.innerHTML='';
   ORDER.forEach(function(k,ix){var d=document.createElement('div');d.className='rd'+(st.on[k]?' on':'');
     d.innerHTML='<span class="ck">'+(st.on[k]?'✅':'⬜')+'</span><b>'+(ix+1)+'. '+ROUNDS[k].name+'</b><p>'+ROUNDS[k].rules+'</p>';
     d.onclick=function(){st.on[k]=!st.on[k];save();renderSetup();};rd.appendChild(d);});
-  $('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;
+  $('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;$('showDef').checked=!!st.showDef;
 }
 $('nP').onchange=function(){st.n=Number(this.value);save();renderSetup();};
+Array.prototype.forEach.call(document.querySelectorAll('#mode button'),function(b){b.onclick=function(){st.teamMode=b.dataset.m==='team';save();renderSetup();};});
+$('pool').oninput=function(){st.pool=this.value;save();};
+$('bRandom').onclick=function(){
+  var ppl=String(st.pool||'').split(',').map(function(x){return x.trim();}).filter(Boolean);
+  if(st.n<2){toast('Elegí al menos 2 equipos');return;}
+  if(ppl.length<st.n){toast('Hacen falta al menos '+st.n+' jugadores para '+st.n+' equipos');return;}
+  shuffle(ppl);var teams=[];for(var i=0;i<st.n;i++)teams.push([]);
+  ppl.forEach(function(n,j){teams[j%st.n].push(n);});
+  st.members=st.members||['','','','','','','',''];
+  teams.forEach(function(t,i){st.members[i]=t.join(', ');if(!st.names[i]||/^(Jugador|Equipo) \d+$/.test(st.names[i]))st.names[i]='Equipo '+(i+1);});
+  save();renderSetup();toast('🎲 Equipos armados al azar');
+};
+$('showDef').onchange=function(){st.showDef=this.checked;save();};
 Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.onclick=function(){st.level=b.dataset.l;save();renderSetup();};});
 $('per').onchange=function(){var v=parseInt(this.value,10);if(v>0){st.per=v;save();}};
 $('base').onchange=function(){var v=parseInt(this.value,10);if(v>=20){st.base=v;save();}};
@@ -415,7 +441,8 @@ function goFinal(){
   if(!r||!r.roscos){r={n:2,secs:150,showAns:true,roscos:[0,1,2,3,4,5,6,7].map(function(i){return {name:'Jugador '+(i+1),items:LETTERS.map(function(l){return {l:l,type:'empieza',def:'',ans:''};})};}),game:null,tab:0};}
   while(r.roscos.length<8){var bi=r.roscos.length;r.roscos.push({name:'Jugador '+(bi+1),items:LETTERS.map(function(l){return {l:l,type:'empieza',def:'',ans:''};})});}
   r.n=st.n;r.secs=st.base;r.level=st.level;r.game=null;r.tab=0;
-  for(var i=0;i<st.n;i++){r.roscos[i].name=st.names[i];r.roscos[i].members=(st.members&&st.members[i])||'';}
+  r.teamMode=!!st.teamMode;
+  for(var i=0;i<st.n;i++){r.roscos[i].name=st.names[i];r.roscos[i].members=st.teamMode?((st.members&&st.members[i])||''):'';}
   r.bonus=st.secs.slice(0,8);while(r.bonus.length<8)r.bonus.push(0);
   // marca las palabras que ya salieron en las rondas para que la final no las repita
   r.lastUse=r.lastUse||{};r.lastUse[st.level]=r.lastUse[st.level]||{};var d=(r.drawNo||0)+0.5;
@@ -541,13 +568,13 @@ document.addEventListener('keydown',function(e){
 var tvWin=null,tvSeen=0,evN=0;
 function post(m){try{if(tvWin&&!tvWin.closed)tvWin.postMessage(m,'*');}catch(e){} if(bc)bc.postMessage(m);}
 function broadcast(){
-  var list=active(),type=list[st.ri],R=st.R,c=cur(),tv={phase:st.phase,names:st.names.slice(0,st.n),secs:st.secs?st.secs.slice(0,st.n):[0,0,0,0,0,0,0,0].slice(0,st.n),per:st.per,base:st.base,
+  var list=active(),type=list[st.ri],R=st.R,c=cur(),tv={phase:st.phase,names:st.names.slice(0,st.n),members:st.teamMode?(st.members||[]).slice(0,st.n):null,secs:st.secs?st.secs.slice(0,st.n):[0,0,0,0,0,0,0,0].slice(0,st.n),per:st.per,base:st.base,
     roundName:type?ROUNDS[type].name:'',rules:type?ROUNDS[type].rules:'',roundNo:st.ri+1,roundTotal:list.length,nextName:list[st.ri+1]?ROUNDS[list[st.ri+1]].name:''};
   if(st.phase==='final')tv.roundName='La gran final';
   if(st.phase==='play'&&R){
     if(R.type==='dos'){var pk=c.pick?(c.pick==='a'?c.a:c.b):null;tv.R={type:'dos',p:c.p,la:c.a.l,lb:c.b.l,pick:c.pick,res:c.res,ptype:pk?pk.type:'',ans:(pk&&c.res!=null)?pk.ans:''};tv.act=c.p;}
-    else if(R.type==='cuatro'){tv.R={type:'cuatro',p:c.p,def:c.def,opts:c.opts,pick:c.pick,corr:c.pick!=null?c.corr:-1};tv.act=c.p;}
-    else if(R.type==='letra'){tv.R={type:'letra',p:c.p,def:c.def,word:c.res!=null?c.word:c.word.replace(/./g,function(ch,i){return c.shown.indexOf(i)>=0?ch:'·';}),shown:c.shown,res:c.res,won:c.won,value:letraValue(c)};tv.act=c.p;}
+    else if(R.type==='cuatro'){tv.R={type:'cuatro',p:c.p,def:st.showDef?c.def:'',opts:c.opts,pick:c.pick,corr:c.pick!=null?c.corr:-1};tv.act=c.p;}
+    else if(R.type==='letra'){tv.R={type:'letra',p:c.p,def:st.showDef?c.def:'',word:c.res!=null?c.word:c.word.replace(/./g,function(ch,i){return c.shown.indexOf(i)>=0?ch:'·';}),shown:c.shown,res:c.res,won:c.won,value:letraValue(c)};tv.act=c.p;}
     else if(R.type==='cadena'){tv.R={type:'cadena',p:R.done?R.winner:R.alive[R.turn],letter:R.letter,hist:R.hist,cat:st.cat,done:R.done,winner:R.winner,tEnd:!!R.tEnd,tLeft:R.tEnd?R.tEnd-Date.now():0};
       tv.act=R.done?R.winner:R.alive[R.turn];tv.out=players().filter(function(p){return R.alive.indexOf(p)<0&&!R.done;});}
   }

@@ -146,6 +146,7 @@ body.tv{overflow:hidden;cursor:default;
         <label>Cantidad <select id="nPlayers"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
         <label>Tiempo de cada uno <input id="secs" type="number" min="10" step="5" style="width:90px"> segundos</label>
         <label><input type="checkbox" id="showAns"> Mostrar la respuesta en la TV cuando alguien se equivoca</label>
+        <label>En equipo, cambia de integrante al equivocarse o al pasar <input id="maxPass" type="number" min="1" style="width:60px"> veces</label>
       </div>
     </div>
     <div class="card">
@@ -153,6 +154,7 @@ body.tv{overflow:hidden;cursor:default;
       <div class="row" style="margin-bottom:12px">
         <label>Nombre <input id="pName" maxlength="24" style="width:220px"></label>
         <label>Segundos extra <input id="pBonus" type="number" min="0" style="width:80px"></label>
+        <label style="flex:1;min-width:260px">Integrantes del equipo, separados por coma (opcional) <input id="pMembers" placeholder="Ej: Ana, Beto, Caro" style="width:100%"></label>
         <span class="hint" id="pCount"></span>
       </div>
       <table id="tbl"></table>
@@ -247,12 +249,16 @@ function roscoSVG(p,opts){
     h+='<text class="ltr" font-size="'+(cur?60:54)+'">'+LETTERS[i]+'</text></g></g>';
   }
   var low=!p.done&&p.leftMs<=10000;
-  h+='<text class="ctxt" y="-175" font-size="62" font-weight="800">'+esc(p.name)+'</text>';
+  var team=!!p.member;
+  h+='<text class="ctxt" y="'+(team?-205:-175)+'" font-size="'+(team?48:62)+'" font-weight="800">'+esc(p.name)+'</text>';
+  if(team&&!p.done){h+='<rect x="-250" y="-178" width="500" height="74" rx="37" fill="#ffcc33"/>'
+    +'<text class="ctxt" y="-141" font-size="46" font-weight="900" fill="#1a1500">▶ '+esc(p.member.toUpperCase())+'</text>'
+    +'<text class="ctxt" y="-78" font-size="28" fill="#cfc6ff">'+(p.passes?('pasó '+p.passes+' de '+p.maxPass):'responde')+'</text>';}
   var sub='';
   if(p.done)sub=p.reason==='tiempo'?'¡SE ACABÓ EL TIEMPO!':'¡ROSCO TERMINADO!';
   else if(p.idx>=0)sub=(p.types[p.idx]==='contiene'?'CONTIENE LA ':'EMPIEZA CON ')+LETTERS[p.idx];
-  h+='<text class="ctxt" y="-95" font-size="36" font-weight="700" fill="'+(p.done?'#ffcc33':'#cfc6ff')+'" letter-spacing="3">'+sub+'</text>';
-  h+='<text class="ctxt" y="30" font-size="190" font-weight="900" fill="'+(low?'#ef4444':'#ffffff')+'" style="font-variant-numeric:tabular-nums">'+fmt(p.leftMs)+'</text>';
+  h+='<text class="ctxt" y="'+(team&&!p.done?-30:-95)+'" font-size="'+(team&&!p.done?30:36)+'" font-weight="700" fill="'+(p.done?'#ffcc33':'#cfc6ff')+'" letter-spacing="3">'+sub+'</text>';
+  h+='<text class="ctxt tm" y="'+(team&&!p.done?75:30)+'" font-size="'+(team&&!p.done?150:190)+'" font-weight="900" fill="'+(low?'#ef4444':'#ffffff')+'" style="font-variant-numeric:tabular-nums">'+fmt(p.leftMs)+'</text>';
   h+='<text class="ctxt" y="170" font-size="52" font-weight="800" fill="#22c55e">✓ '+p.ok+'</text>';
   h+='<text class="ctxt" y="235" font-size="34" fill="#a59cc9">'+p.bad+(p.bad===1?' error':' errores')+'</text>';
   h+='</svg>';
@@ -284,8 +290,9 @@ if(IS_TV){
   function onEvent(m){
     if(m.kind==='ok'){tone(784,.15,'triangle',.25);tone(1175,.3,'triangle',.25,.12);}
     else if(m.kind==='bad'){tone(150,.5,'sawtooth',.18);
-      if(m.answer){var b=$('tvBanner');b.innerHTML='La respuesta era: <b>'+esc(m.answer)+'</b>';b.style.display='block';clearTimeout(onEvent.t);onEvent.t=setTimeout(function(){b.style.display='none'},4500);}}
-    else if(m.kind==='pasa'){tone(520,.12,'sine',.22);tone(390,.18,'sine',.22,.1);}
+      if(m.answer||m.nextMember){var b=$('tvBanner');b.innerHTML=(m.answer?'La respuesta era: <b>'+esc(m.answer)+'</b>':'')+(m.answer&&m.nextMember?'<br>':'')+(m.nextMember?'Ahora responde: <b>'+esc(m.nextMember)+'</b>':'');b.style.display='block';clearTimeout(onEvent.t);onEvent.t=setTimeout(function(){b.style.display='none'},4500);}}
+    else if(m.kind==='pasa'){tone(520,.12,'sine',.22);tone(390,.18,'sine',.22,.1);
+      if(m.nextMember){var b2=$('tvBanner');b2.innerHTML='Ahora responde: <b>'+esc(m.nextMember)+'</b>';b2.style.background='rgba(106,76,255,.95)';b2.style.display='block';clearTimeout(onEvent.t);onEvent.t=setTimeout(function(){b2.style.display='none'},4000);}}
     else if(m.kind==='timeout'){tone(220,.9,'square',.15);tone(165,1.1,'square',.15,.3);}
     else if(m.kind==='end'){[523,659,784,1047].forEach(function(f,i){tone(f,.35,'triangle',.22,i*.15);});}
     if(m.kind==='ok'||m.kind==='bad'||m.kind==='pasa'){pulse[m.player]=m.letter;setTimeout(function(){pulse[m.player]=null;},700);}
@@ -300,7 +307,7 @@ if(IS_TV){
     g.pl.forEach(function(p,i){
       var el=box.children[i],active=(g.turn===i&&g.phase!=='end');
       el.classList.toggle('off',!active&&g.pl.length>1&&g.phase!=='end');
-      el.innerHTML=roscoSVG({name:S.names[i],status:p.status,idx:p.idx,leftMs:leftFor(i),done:p.done,reason:p.reason,
+      el.innerHTML=roscoSVG({name:S.names[i],member:(p.members&&p.members.length>1)?p.members[p.mi]:'',passes:p.passes||0,maxPass:S.maxPass||2,status:p.status,idx:p.idx,leftMs:leftFor(i),done:p.done,reason:p.reason,
         ok:p.status.filter(function(x){return x==='ok'}).length,bad:p.status.filter(function(x){return x==='bad'}).length,active:active,types:S.types[i]},{pulse:pulse[i]});
     });
     var end=$('tvEnd');
@@ -314,7 +321,7 @@ if(IS_TV){
       if(sec<=10&&sec>0&&lastTickSec[i]!==sec){lastTickSec[i]=sec;tone(sec<=3?1200:900,.06,'square',.12);}
       // sólo se redibuja el número para no cortar animaciones
       var svg=$('tvRoscos').children[i]&&$('tvRoscos').children[i].querySelector('svg');
-      if(svg){var t=svg.querySelectorAll('text.ctxt')[2];if(t){t.textContent=fmt(l);t.setAttribute('fill',l<=10000?'#ef4444':'#ffffff');}}
+      if(svg){var t=svg.querySelector('text.tm');if(t){t.textContent=fmt(l);t.setAttribute('fill',l<=10000?'#ef4444':'#ffffff');}}
     }
   },100);
   $('bFull').onclick=function(){unlock();var d=document.documentElement;if(document.fullscreenElement)document.exitFullscreen();else if(d.requestFullscreen)d.requestFullscreen();};
@@ -378,7 +385,7 @@ function renderSetup(){
   renderLevelInfo();
   var tb=$('tabs');tb.innerHTML='';
   for(var i=0;i<st.n;i++)(function(i){var b=document.createElement('button');b.textContent=st.roscos[i].name||('Jugador '+(i+1));b.className=i===st.tab?'on':'';b.onclick=function(){st.tab=i;save();renderSetup();};tb.appendChild(b);})(i);
-  var r=st.roscos[st.tab];$('pName').value=r.name;st.bonus=st.bonus||[0,0,0,0,0,0,0,0];$('pBonus').value=st.bonus[st.tab]||0;
+  var r=st.roscos[st.tab];$('pName').value=r.name;st.bonus=st.bonus||[0,0,0,0,0,0,0,0];$('pBonus').value=st.bonus[st.tab]||0;$('pMembers').value=r.members||'';$('maxPass').value=st.maxPass||2;
   var filled=r.items.filter(function(x){return x.def.trim()&&x.ans.trim()}).length;
   $('pCount').textContent=filled+' de '+LETTERS.length+' letras completas';
   var t=$('tbl');t.innerHTML='<tr><td></td><td class="hint">Tipo</td><td class="hint">Definición (la leés vos)</td><td class="hint">Respuesta</td></tr>';
@@ -407,6 +414,8 @@ $('bReroll').onclick=function(){if(!st.level)return;
   loadLevel(st.level);renderSetup();toast('Se sortearon otros roscos ✓');};
 $('secs').onchange=function(){var v=parseInt(this.value,10);if(v>=10){st.secs=v;save();}else{toast('Poné al menos 10 segundos');this.value=st.secs;}};
 $('showAns').onchange=function(){st.showAns=this.checked;save();};
+$('pMembers').oninput=function(){st.roscos[st.tab].members=this.value;save();};
+$('maxPass').onchange=function(){var v=parseInt(this.value,10);st.maxPass=v>0?v:2;save();};
 $('pBonus').onchange=function(){var v=parseInt(this.value,10);st.bonus=st.bonus||[0,0,0,0,0,0,0,0];st.bonus[st.tab]=isNaN(v)||v<0?0:v;save();};
 $('pName').oninput=function(){st.roscos[st.tab].name=this.value;save();var b=$('tabs').children[st.tab];if(b)b.textContent=this.value||('Jugador '+(st.tab+1));};
 $('bClear').onclick=function(){if(!confirm('¿Vaciar todas las definiciones de este rosco?'))return;var r=st.roscos[st.tab];r.items.forEach(function(it){it.type='empieza';it.def='';it.ans='';});markCustom(r);save();renderSetup();};
@@ -459,7 +468,8 @@ $('fImport').onchange=function(){
 /* ---------- Juego ---------- */
 function newGame(){
   st.game={phase:'play',turn:0,running:false,runStart:0,runLeft:0,
-    pl:st.roscos.slice(0,st.n).map(function(r,i){return {status:LETTERS.map(function(){return 'p'}),idx:0,left:(st.secs+((st.bonus&&st.bonus[i])||0))*1000,done:false,reason:''};})};
+    pl:st.roscos.slice(0,st.n).map(function(r,i){return {status:LETTERS.map(function(){return 'p'}),idx:0,left:(st.secs+((st.bonus&&st.bonus[i])||0))*1000,done:false,reason:'',
+      members:String(r.members||'').split(',').map(function(x){return x.trim();}).filter(Boolean),mi:0,passes:0};})};
   hist=[];
 }
 function G(){return st.game;}
@@ -491,7 +501,13 @@ function act(kind){
   if(kind==='ok')p.status[i]='ok';else if(kind==='bad')p.status[i]='bad';
   var nx=nextPending(p.status,i);
   if(nx<0){p.done=true;p.reason='completo';p.idx=-1;}else p.idx=nx;
-  emit(kind,{player:g.turn,letter:i,answer:(kind==='bad'&&st.showAns)?ans:''});
+  // en equipo: el integrante sigue hasta equivocarse o pasar las veces configuradas
+  var nextMember='';
+  if(p.members&&p.members.length>1&&!p.done){
+    if(kind==='pasa')p.passes=(p.passes||0)+1;
+    if(kind==='bad'||(kind==='pasa'&&p.passes>=(st.maxPass||2))){p.mi=(p.mi+1)%p.members.length;p.passes=0;nextMember=p.members[p.mi];}
+  }
+  emit(kind,{player:g.turn,letter:i,answer:(kind==='bad'&&st.showAns)?ans:'',nextMember:nextMember,team:st.roscos[g.turn].name});
   if(kind==='ok'&&!p.done){if(wasRunning)startClock();}
   else passTurn();
   save();renderGame();broadcast();
@@ -516,9 +532,10 @@ function renderGame(){
     var ok=p.status.filter(function(x){return x==='ok'}).length,bad=p.status.filter(function(x){return x==='bad'}).length,pend=p.status.filter(function(x){return x==='p'}).length;
     var d=document.createElement('div');d.className='sc'+(g.turn===i&&g.phase==='play'?' act':'');
     var l=curLeft(i);
+    var memS=p.members&&p.members.length?'<div class="st">Responde: <b>'+esc(p.members[p.mi])+'</b></div>':'';
     d.innerHTML='<div class="n"><span>'+esc(st.roscos[i].name)+'</span><span>'+(p.done?(p.reason==='tiempo'?'⏱ sin tiempo':'✔ terminó'):(g.turn===i&&g.phase==='play'?'▶ juega':''))+'</span></div>'
       +'<div class="tm'+(l<=10000&&!p.done?' low':'')+'">'+fmt(l)+'</div>'
-      +'<div class="st"><b style="color:var(--ok)">✓ '+ok+'</b> · <b style="color:var(--bad)">✕ '+bad+'</b> · '+pend+' pendientes</div>';
+      +'<div class="st"><b style="color:var(--ok)">✓ '+ok+'</b> · <b style="color:var(--bad)">✕ '+bad+'</b> · '+pend+' pendientes</div>'+memS;
     sc.appendChild(d);
   });
   var q=$('qCard');
@@ -532,7 +549,9 @@ function renderGame(){
       toast(st.level?'Palabras nuevas listas: revisalas y tocá "Empezar el juego"':'Revisá los roscos y tocá "Empezar el juego"',5000);};
   }else{
     var p=g.pl[g.turn],it=st.roscos[g.turn].items[p.idx]||{};
-    q.innerHTML='<div class="who">Turno de <b>'+esc(st.roscos[g.turn].name)+'</b></div>'
+    var mem=p.members&&p.members.length?p.members[p.mi]:'';
+    q.innerHTML='<div class="who">Turno de <b>'+esc(st.roscos[g.turn].name)+'</b>'
+      +(mem?' · responde <b style="font-size:26px;color:#fff;background:var(--pend);padding:2px 12px;border-radius:8px">'+esc(mem)+'</b> <span class="hint">('+(p.passes||0)+' de '+(st.maxPass||2)+' pasos)</span>':'')+'</div>'
       +'<div id="qLetter"><div class="big">'+LETTERS[p.idx]+'</div><div id="qType">'+(it.type==='contiene'?'CONTIENE LA '+LETTERS[p.idx]:'EMPIEZA CON '+LETTERS[p.idx])+'</div></div>'
       +'<div id="qDef" class="'+(it.def?'':'none')+'">'+(it.def?esc(it.def):'(Esta letra no tiene definición cargada)')+'</div>'
       +'<div id="qAns">Respuesta: <b>'+(it.ans?esc(it.ans):'—')+'</b></div>'
@@ -587,7 +606,7 @@ function broadcast(){
   // el reloj se manda como "cuánto quedaba y hace cuánto empezó", así la TV lo calcula sola
   gg.runElapsed=g.running?(Date.now()-g.runStart):0;
   if(!$('game').classList.contains('hidden')||g.phase==='end')gg.phase=g.phase;else gg.phase='setup';
-  post({type:'state',age:0,state:{level:st.level?LVL_NAMES[st.level]:'',game:gg,names:st.roscos.slice(0,st.n).map(function(r){return r.name}),types:st.roscos.slice(0,st.n).map(function(r){return r.items.map(function(x){return x.type})})}});
+  post({type:'state',age:0,state:{level:st.level?LVL_NAMES[st.level]:'',maxPass:st.maxPass||2,game:gg,names:st.roscos.slice(0,st.n).map(function(r){return r.name}),types:st.roscos.slice(0,st.n).map(function(r){return r.items.map(function(x){return x.type})})}});
 }
 function emit(kind,extra){var m={type:'event',id:++evN+'-'+Date.now(),kind:kind};for(var k in (extra||{}))m[k]=extra[k];post(m);}
 function onTvMsg(m){if(!m||(m.type!=='hello'&&m.type!=='ping'))return;var first=Date.now()-tvSeen>4000;tvSeen=Date.now();updTv();if(m.type==='hello'||first)broadcast();}

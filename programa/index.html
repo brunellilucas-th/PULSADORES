@@ -335,9 +335,12 @@ function qLetra(){
 function renderSetup(){
   $('nP').value=String(st.n);
   var nm=$('names');nm.innerHTML='';
-  for(var i=0;i<st.n;i++)(function(i){var l=document.createElement('label');l.innerHTML='Nombre '+(i+1)+'<br>';
+  st.members=st.members||['','','','','','','',''];
+  for(var i=0;i<st.n;i++)(function(i){var l=document.createElement('label');l.innerHTML='Jugador o equipo '+(i+1)+'<br>';
     var inp=document.createElement('input');inp.value=st.names[i];inp.maxLength=20;inp.style.width='100%';
-    inp.oninput=function(){st.names[i]=inp.value;save();};l.appendChild(inp);nm.appendChild(l);})(i);
+    inp.oninput=function(){st.names[i]=inp.value;save();};l.appendChild(inp);
+    var mi=document.createElement('input');mi.value=st.members[i]||'';mi.placeholder='Integrantes (opcional): Ana, Beto…';mi.style.cssText='width:100%;margin-top:6px;font-size:14px';
+    mi.oninput=function(){st.members[i]=mi.value;save();};l.appendChild(mi);nm.appendChild(l);})(i);
   Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.classList.toggle('on',b.dataset.l===st.level);});
   var rd=$('rounds');rd.innerHTML='';
   ORDER.forEach(function(k,ix){var d=document.createElement('div');d.className='rd'+(st.on[k]?' on':'');
@@ -412,7 +415,7 @@ function goFinal(){
   if(!r||!r.roscos){r={n:2,secs:150,showAns:true,roscos:[0,1,2,3,4,5,6,7].map(function(i){return {name:'Jugador '+(i+1),items:LETTERS.map(function(l){return {l:l,type:'empieza',def:'',ans:''};})};}),game:null,tab:0};}
   while(r.roscos.length<8){var bi=r.roscos.length;r.roscos.push({name:'Jugador '+(bi+1),items:LETTERS.map(function(l){return {l:l,type:'empieza',def:'',ans:''};})});}
   r.n=st.n;r.secs=st.base;r.level=st.level;r.game=null;r.tab=0;
-  for(var i=0;i<st.n;i++)r.roscos[i].name=st.names[i];
+  for(var i=0;i<st.n;i++){r.roscos[i].name=st.names[i];r.roscos[i].members=(st.members&&st.members[i])||'';}
   r.bonus=st.secs.slice(0,8);while(r.bonus.length<8)r.bonus.push(0);
   // marca las palabras que ya salieron en las rondas para que la final no las repita
   r.lastUse=r.lastUse||{};r.lastUse[st.level]=r.lastUse[st.level]||{};var d=(r.drawNo||0)+0.5;

@@ -120,6 +120,9 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
 .tAb{width:7vh;height:7vh;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8f78ff,#4b2fd6);display:flex;align-items:center;justify-content:center;font-size:4vh;font-weight:900;transition:all .25s}
 .tAb.ok{background:radial-gradient(circle at 35% 30%,#4ade80,#15803d)}
 .tAb.skip{opacity:.25}
+.tBeto{font-size:14vh;font-weight:900;color:#f87171;text-shadow:0 0 50px rgba(248,113,113,.6);animation:pop .5s}
+.tJudge{font-size:5vh;font-weight:800;color:#ffcc33;line-height:1.3}
+.tJudge span{font-size:3.4vh;color:#e8e3ff;font-style:italic;letter-spacing:.06em}
 .tAb.cur{box-shadow:0 0 0 .8vh var(--gold),0 0 30px rgba(255,204,51,.6);transform:scale(1.25)}
 .tRes.ok{color:#4ade80} .tRes.bad{color:#f87171}
 #tvWait{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2vh;color:#cfc6ff;font-size:3vh;text-align:center}
@@ -163,7 +166,8 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
         <label>Tiempo para responder cada pregunta <input id="qSecs" type="number" min="0" style="width:70px"> s</label>
         <label>Tiempo por palabra en Palabras encadenadas <input id="chainSecs" type="number" min="2" style="width:60px"> s</label>
         <label>Tiempo de cada turno en De la A a la Z <input id="abcSecs" type="number" min="10" step="5" style="width:70px"> s</label>
-        <label>Segundos por letra en De la A a la Z <input id="abcPer" type="number" min="1" style="width:60px"></label>
+        <label>En De la A a la Z, cada <input id="abcN" type="number" min="1" style="width:55px"> aciertos suma 1 segundo</label>
+        <label>Quién decide los BETO <input id="judge" maxlength="24" style="width:140px"></label>
         <label>Segundos por acierto <input id="per" type="number" min="1" style="width:70px"></label>
         <label>Tiempo base de la final <input id="base" type="number" min="20" step="5" style="width:80px"> s</label>
         <label><input type="checkbox" id="showDef"> Mostrar también la consigna en la TV</label>
@@ -227,7 +231,7 @@ var ROUNDS={
   cuatro:{name:'Una de cuatro',rules:'Aparece una definición con cuatro respuestas posibles. Hay que elegir la correcta. Cada acierto suma segundos.'},
   cadena:{name:'Palabras encadenadas',rules:'Cada uno dice una palabra que empiece con la letra que aparece en pantalla. La próxima letra es la última de esa palabra. Cada palabra suma 2 segundos. Si te trabás o se te acaba el tiempo, quedás afuera. El último en pie gana 10 segundos extra.'},
   letra:{name:'Letra por letra',rules:'Hay una palabra oculta y su definición. Las letras se van destapando de a una. Arranca valiendo 12 segundos y pierde 1 por cada letra que se destapa: cuanto antes la adivines, más ganás.'}
-  ,abc:{name:'De la A a la Z',rules:'Cada uno recibe una consigna de todos los días, por ejemplo "Siempre que voy a la cancha llevo…". Arrancando por la A, hay que decir algo de esa consigna con cada letra del abecedario, en orden. Si una letra no sale, se puede pasar. Gana más segundos el que completa más letras antes de que se acabe el tiempo.'}
+  ,abc:{name:'De la A a la Z',rules:'Cada uno recibe una consigna de todos los días, por ejemplo "Siempre que voy a la cancha llevo…". Hay que decir cosas de esa consigna con todas las letras posibles del abecedario, en el orden que quieran, antes de que se acabe el tiempo. Cada 4 aciertos se suma 1 segundo. El otro equipo puede pedir BETO a una palabra: argumenta alguien del equipo elegido al azar y decide La Tota, la dueña de la verdad.'}
 };
 var ORDER=['dos','cuatro','cadena','letra','abc'];
 var ABC_LETTERS=['A','B','C','D','E','F','G','H','I','J','L','M','N','O','P','Q','R','S','T','U','V','Y','Z'];
@@ -300,9 +304,16 @@ if(IS_TV){
         else{h=who+'<div class="tSub">'+esc(R.cat.toUpperCase())+' · PALABRA QUE EMPIECE CON</div><div class="tChain">'+R.letter+'</div>'
           +'<div class="tTimer" id="tvT"></div>'+(R.hist.length?'<div class="tHist">'+R.hist.slice(-14).join(' → ')+'</div>':'');}
       }else if(R.type==='abc'){
-        h=who+'<div class="tDef" style="color:#ffcc33">'+esc(R.consigna)+'</div><div class="tAbc">'+R.letters.map(function(x,i){
-          var m=R.marks[i],c=m==='ok'?'ok':(m==='skip'?'skip':(i===R.li&&!R.done?'cur':''));return '<div class="tAb '+c+'">'+x+'</div>';}).join('')+'</div>';
-        h+=R.done?'<div class="tRes ok">'+R.got+' LETRAS · +'+R.earned+' s</div>':'<div class="tTimer" id="tvT"></div><div class="tValue">✓ '+R.got+' letras</div>';
+        if(R.beto){var Bt=R.beto;
+          h='<div class="tBeto">🚩 ¡BETO!</div><div class="tSub">EL OTRO EQUIPO PIDE BETO A LA PALABRA CON <b style="color:#ffcc33;font-size:6vh">'+Bt.l+'</b></div>'
+            +'<div class="tPlayer">Argumenta <b>'+esc(Bt.arguer)+'</b></div>'
+            +(Bt.res==null?'<div class="tJudge">👑 Decide <b>'+esc(R.judge)+'</b><br><span>la dueña de la verdad</span></div>'
+              :'<div class="tJudge">👑 '+esc(R.judge)+' dice:</div><div class="tRes '+(Bt.res?'ok':'bad')+'" style="font-size:11vh">'+(Bt.res?'¡VALE!':'¡NO VALE!')+'</div>');
+        }else{
+          h=who+'<div class="tDef" style="color:#ffcc33">'+esc(R.consigna)+'</div><div class="tAbc">'+R.letters.map(function(x,i){
+            return '<div class="tAb '+(R.marks[i]==='ok'?'ok':'')+'">'+x+'</div>';}).join('')+'</div>';
+          h+=R.done?'<div class="tRes ok">'+R.got+' ACIERTOS · +'+R.earned+' s</div>':'<div class="tTimer" id="tvT"></div><div class="tValue">✓ '+R.got+' aciertos · +'+R.earned+' s</div>';
+        }
       }else if(R.type==='letra'){
         h=who+(R.def?'<div class="tDef">'+esc(R.def)+'</div>':'<div class="tSub">🎙 ESCUCHÁ LA DEFINICIÓN</div>')+'<div class="tTiles">'+R.word.split('').map(function(ch,i){
           var on=R.shown.indexOf(i)>=0,c=R.res==null?(on?'on':''):(R.res?'full':(on?'on':'miss'));
@@ -381,7 +392,7 @@ function renderSetup(){
   ORDER.forEach(function(k,ix){var d=document.createElement('div');d.className='rd'+(st.on[k]?' on':'');
     d.innerHTML='<span class="ck">'+(st.on[k]?'✅':'⬜')+'</span><b>'+(ix+1)+'. '+ROUNDS[k].name+'</b><p>'+ROUNDS[k].rules+'</p>';
     d.onclick=function(){st.on[k]=!st.on[k];save();renderSetup();};rd.appendChild(d);});
-  $('qSecs').value=st.qSecs!=null?st.qSecs:15;$('chainSecs').value=st.chainSecs||6;$('abcSecs').value=st.abcSecs||60;$('abcPer').value=st.abcPer||2;$('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;$('showDef').checked=!!st.showDef;
+  $('qSecs').value=st.qSecs!=null?st.qSecs:15;$('chainSecs').value=st.chainSecs||6;$('abcSecs').value=st.abcSecs||60;$('abcN').value=st.abcN||4;$('judge').value=st.judge||'La Tota';$('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;$('showDef').checked=!!st.showDef;
 }
 $('nP').onchange=function(){st.n=Number(this.value);save();renderSetup();};
 Array.prototype.forEach.call(document.querySelectorAll('#mode button'),function(b){b.onclick=function(){st.teamMode=b.dataset.m==='team';save();renderSetup();};});
@@ -401,7 +412,8 @@ Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(
 $('qSecs').onchange=function(){var v=parseInt(this.value,10);st.qSecs=isNaN(v)||v<0?15:v;save();};
 $('chainSecs').onchange=function(){var v=parseInt(this.value,10);st.chainSecs=v>=2?v:6;save();};
 $('abcSecs').onchange=function(){var v=parseInt(this.value,10);st.abcSecs=v>=10?v:60;save();};
-$('abcPer').onchange=function(){var v=parseInt(this.value,10);st.abcPer=v>0?v:2;save();};
+$('abcN').onchange=function(){var v=parseInt(this.value,10);st.abcN=v>0?v:4;save();};
+$('judge').oninput=function(){st.judge=this.value||'La Tota';save();};
 $('per').onchange=function(){var v=parseInt(this.value,10);if(v>0){st.per=v;save();}};
 $('base').onchange=function(){var v=parseInt(this.value,10);if(v>=20){st.base=v;save();}};
 $('cat').onchange=function(){st.cat=this.value;save();};
@@ -420,7 +432,7 @@ function buildRound(type){
   if(type==='cuatro'){for(q=0;q<nq;q++)ps.forEach(function(p){var x=qCuatro();steps.push({p:p,def:x.def,ans:x.ans,opts:x.opts,corr:x.corr,pick:null});});}
   if(type==='letra'){for(q=0;q<nl;q++)ps.forEach(function(p){var x=qLetra();steps.push({p:p,def:x.def,word:x.word,order:x.order,shown:[],res:null,won:0});});}
   if(type==='abc'){var cs=shuffle(CONSIGNAS.slice());
-    return {type:'abc',turns:ps.map(function(p,j){return {p:p,consigna:cs[j%cs.length],marks:[],li:0,done:false,got:0};}),t:0,tEnd:null,left:(st.abcSecs||60)*1000};}
+    return {type:'abc',turns:ps.map(function(p,j){return {p:p,consigna:cs[j%cs.length],marks:{},seq:[],done:false,got:0,earned:0};}),t:0,tEnd:null,left:(st.abcSecs||60)*1000,beto:null};}
   if(type==='cadena'){return {type:'cadena',alive:ps.slice(),turn:0,letter:LETTERS[Math.floor(Math.random()*22)],hist:[],running:false,tEnd:null,done:false,winner:null};}
   return {type:type,steps:steps,s:0};
 }
@@ -475,19 +487,35 @@ setInterval(function(){
   var t=$('cT');if(t){var s=Math.ceil(l/1000);t.textContent=s+' s';t.className='timer'+(s<=3?' low':'');}
 },100);
 
-/* De la A a la Z */
+/* De la A a la Z: letras en cualquier orden, 1 segundo cada N aciertos, y BETO */
 function abcTurn(){return st.R.turns[st.R.t];}
 function abcLeft(){var R=st.R;return R.tEnd?Math.max(0,R.tEnd-Date.now()):R.left;}
 function abcSnap(){var R=st.R;if(R.tEnd)R.left=abcLeft();snap();}
+function abcN(){return st.abcN||4;}
+function judge(){return st.judge||'La Tota';}
+function abcScore(T){var e=Math.floor(T.got/abcN()),d=e-T.earned;T.earned=e;st.secs[T.p]+=d;}
 function abcToggle(){var R=st.R,T=abcTurn();if(T.done)return;
+  if(R.beto){if(R.beto.res==null){toast(judge()+' todavía no decidió');return;}R.beto=null;R.tEnd=Date.now()+R.left;save();render();return;}
   if(R.tEnd){R.left=abcLeft();R.tEnd=null;}else{R.tEnd=Date.now()+R.left;}save();render();}
-function abcFinish(){var R=st.R,T=abcTurn();if(R.tEnd)R.left=abcLeft();R.tEnd=null;T.done=true;save();render();emit('round');}
-function abcMark(ok){var R=st.R,T=abcTurn();if(T.done)return;abcSnap();
-  if(!R.tEnd&&R.left>0)R.tEnd=Date.now()+R.left; // si todavía no corría, arranca
-  T.marks[T.li]=ok?'ok':'skip';if(ok){T.got++;st.secs[T.p]+=(st.abcPer||2);}
-  T.li++;if(T.li>=ABC_LETTERS.length){abcFinish();emit(ok?'ok':'reveal');return;}
-  save();render();emit(ok?'ok':'reveal');}
-function abcNext(){var R=st.R;snap();if(R.t<R.turns.length-1){R.t++;R.tEnd=null;R.left=(st.abcSecs||60)*1000;save();render();}else{endRound();}}
+function abcFinish(){var R=st.R,T=abcTurn();if(R.tEnd)R.left=abcLeft();R.tEnd=null;R.beto=null;T.done=true;save();render();emit('round');}
+function abcMark(i){var R=st.R,T=abcTurn();if(T.done||i<0)return;
+  if(R.beto){if(T.marks[i]==='ok'&&R.beto.res==null){R.beto.li=i;save();render();}return;}
+  if(T.marks[i]==='ok'){toast('La '+ABC_LETTERS[i]+' ya la usaron');return;}
+  abcSnap();if(!R.tEnd&&R.left>0)R.tEnd=Date.now()+R.left; // si todavía no corría, arranca
+  T.marks[i]='ok';T.seq.push(i);T.got++;abcScore(T);
+  if(T.got>=ABC_LETTERS.length){abcFinish();emit('ok');return;}
+  save();render();emit('ok');}
+// el otro equipo pide BETO: se frena el reloj y argumenta alguien del equipo elegido al azar
+function abcBeto(){var R=st.R,T=abcTurn();if(T.done||R.beto)return;
+  if(!T.seq.length){toast('Todavía no dijeron ninguna palabra');return;}
+  abcSnap();if(R.tEnd){R.left=abcLeft();R.tEnd=null;}
+  var mem=st.teamMode?String((st.members||[])[T.p]||'').split(',').map(function(x){return x.trim();}).filter(Boolean):[];
+  var who=mem.length?mem[Math.floor(Math.random()*mem.length)]:st.names[T.p];
+  R.beto={li:T.seq[T.seq.length-1],arguer:who,res:null};save();render();emit('round');}
+function abcBetoRes(ok){var R=st.R,T=abcTurn();if(!R.beto||R.beto.res!=null)return;snap();R.beto.res=ok;
+  if(!ok){var i=R.beto.li;delete T.marks[i];T.seq=T.seq.filter(function(x){return x!==i;});T.got--;abcScore(T);}
+  save();render();emit(ok?'ok':'bad');}
+function abcNext(){var R=st.R;snap();if(R.t<R.turns.length-1){R.t++;R.tEnd=null;R.beto=null;R.left=(st.abcSecs||60)*1000;save();render();}else{endRound();}}
 setInterval(function(){
   var R=st.R;if(st.phase!=='play'||!R||R.type!=='abc'||!R.tEnd)return;
   var l=R.tEnd-Date.now();if(l<=0){R.left=0;emit('timeout');abcFinish();toast('⏱ ¡Se acabó el tiempo!',2000);return;}
@@ -581,24 +609,35 @@ function render(){
     if($('bRev')){$('bRev').onclick=startReveal;$('bOne').onclick=function(){snap();reveal();};$('bOk').onclick=function(){letraRes(true);};$('bBad').onclick=function(){letraRes(false);};}
     if($('bNext'))$('bNext').onclick=advance;
   }else if(R.type==='abc'){
-    var T=abcTurn(),L=ABC_LETTERS[T.li]||'';
-    var strip='<div class="tiles">'+ABC_LETTERS.map(function(x,i){var m=T.marks[i],cl=m==='ok'?' on':'';
-      return '<div class="tile'+cl+'" style="'+(m==='skip'?'opacity:.35;':'')+(i===T.li&&!T.done?'box-shadow:0 0 0 3px var(--gold);':'')+'">'+x+'</div>';}).join('')+'</div>';
+    var T=abcTurn(),B=R.beto;
+    var strip='<div class="tiles">'+ABC_LETTERS.map(function(x,i){var ok=T.marks[i]==='ok',tg=B&&B.li===i;
+      return '<div class="tile'+(ok?' on':'')+'" data-li="'+i+'" style="cursor:pointer;'+(tg?'box-shadow:0 0 0 3px var(--bad);':'')+'">'+x+'</div>';}).join('')+'</div>';
+    var faltan=T.got%abcN()?(abcN()-T.got%abcN()):abcN();
     h='<div class="rtitle">De la A a la Z · turno '+(R.t+1)+' de '+R.turns.length+'</div><div class="who">Juega <b>'+esc(st.names[T.p])+'</b></div>'
-      +'<div class="big" style="font-weight:800;color:var(--gold)">'+esc(T.consigna)+'</div>'+strip;
-    if(!T.done){
-      h+='<div class="row" style="gap:18px;margin-top:6px"><span class="chainL">'+L+'</span><span class="timer" id="qT">⏱ '+Math.ceil(abcLeft()/1000)+' s</span><span class="hint">'+T.got+' letras válidas</span></div>'
-        +'<button class="blue" id="bAt" style="width:100%;margin-top:12px">'+(R.tEnd?'⏸ Pausar el tiempo':'▶ Leí la consigna: arrancar el tiempo')+' <kbd>Espacio</kbd></button>'
-        +'<div class="acts"><button class="violet" id="bAs">⏭ Paso<kbd>↓</kbd></button><button class="green" id="bAo">✓ Válida<kbd>→</kbd></button></div>';
-      k.innerHTML='<b>Espacio</b> arrancar o pausar el tiempo · <b>→</b> dijo algo válido con la letra · <b>↓</b> pasa la letra · <b>↑</b> volver atrás';
-      m.innerHTML=h;$('bAt').onclick=abcToggle;$('bAo').onclick=function(){abcMark(true);};$('bAs').onclick=function(){abcMark(false);};
-    }else{
+      +'<div class="big" style="font-weight:800;color:var(--gold)">'+esc(T.consigna)+'</div>'+strip
+      +'<div class="hint" style="font-size:15px">'+T.got+' aciertos = <b style="color:var(--gold)">+'+T.earned+' s</b> · faltan '+faltan+' para el próximo segundo</div>';
+    if(T.done){
       var last=R.t>=R.turns.length-1;
-      h+='<div class="big" style="font-weight:900;color:var(--ok)">'+T.got+' letras válidas: +'+(T.got*(st.abcPer||2))+' s</div>'
+      h+='<div class="big" style="font-weight:900;color:var(--ok)">'+T.got+' aciertos: +'+T.earned+' s</div>'
         +'<button class="gold" id="bAn" style="font-size:19px;padding:15px 26px">'+(last?'Terminar la ronda':'Siguiente turno')+' <kbd>Espacio</kbd></button>';
       k.innerHTML='<b>Espacio</b>: '+(last?'terminar la ronda':'siguiente turno')+' · <b>↑</b> volver atrás';
       m.innerHTML=h;$('bAn').onclick=abcNext;
+    }else if(B){
+      h+='<div class="card" style="border-color:var(--bad);margin-top:12px"><div class="rtitle" style="color:var(--bad)">🚩 BETO a la palabra con '+ABC_LETTERS[B.li]+'</div>'
+        +'<div class="big">Argumenta: <b style="color:var(--gold)">'+esc(B.arguer)+'</b> <span class="hint">(elegido al azar)</span></div>'
+        +'<div class="hint" style="font-size:15px">Decide <b>'+esc(judge())+'</b>, la dueña de la verdad.'+(B.res==null?' Si el BETO es a otra palabra, apretá esa letra.':'')+'</div>'
+        +(B.res==null?'<div class="acts"><button class="red" id="bNo">✕ No vale<kbd>←</kbd></button><button class="green" id="bSi">✓ Vale<kbd>→</kbd></button></div>'
+          :'<div class="big" style="font-weight:900;color:'+(B.res?'var(--ok)':'var(--bad)')+'">'+esc(judge())+' dijo: '+(B.res?'VALE':'NO VALE')+'</div><button class="blue" id="bRes" style="width:100%">▶ Seguir jugando <kbd>Espacio</kbd></button>')+'</div>';
+      k.innerHTML=B.res==null?'<b>→</b> '+esc(judge())+' dice que vale · <b>←</b> no vale · <b>letra</b> cambiar la palabra del BETO · <b>↑</b> volver atrás':'<b>Espacio</b> seguir jugando (el reloj sigue) · <b>↑</b> volver atrás';
+      m.innerHTML=h;if($('bSi')){$('bSi').onclick=function(){abcBetoRes(true);};$('bNo').onclick=function(){abcBetoRes(false);};}if($('bRes'))$('bRes').onclick=abcToggle;
+    }else{
+      h+='<div class="row" style="gap:18px;margin-top:6px"><span class="timer" id="qT">⏱ '+Math.ceil(abcLeft()/1000)+' s</span></div>'
+        +'<p class="hint" style="font-size:15px">Cuando digan algo válido, <b>apretá en el teclado la letra con la que empieza</b> (o tocala arriba). Pueden ir en el orden que quieran.</p>'
+        +'<div class="acts"><button class="blue" id="bAt">'+(R.tEnd?'⏸ Pausar el tiempo':'▶ Leí la consigna: arrancar el tiempo')+' <kbd>Espacio</kbd></button><button class="red" id="bBeto">🚩 BETO<kbd>↓</kbd></button></div>';
+      k.innerHTML='<b>Espacio</b> arrancar o pausar el tiempo · <b>letra del teclado</b> acierto con esa letra · <b>↓</b> el otro equipo pide BETO · <b>↑</b> volver atrás';
+      m.innerHTML=h;$('bAt').onclick=abcToggle;$('bBeto').onclick=abcBeto;
     }
+    Array.prototype.forEach.call(m.querySelectorAll('.tile[data-li]'),function(t){t.onclick=function(){abcMark(Number(t.dataset.li));};});
   }else if(R.type==='cadena'){
     if(R.done){h='<div class="rtitle">Palabras encadenadas</div><div class="big" style="font-weight:900">Ganó '+esc(R.winner!=null?st.names[R.winner]:'—')+(st.n>1?' (+10 s)':'')+'</div>'
         +'<button class="gold" id="bEnd" style="font-size:19px;padding:15px 26px">Terminar la ronda <kbd>Espacio</kbd></button>';
@@ -642,9 +681,10 @@ document.addEventListener('keydown',function(e){
   }else if(R.type==='abc'){
     var T=abcTurn();
     if(T.done){if(K===' '){e.preventDefault();abcNext();}return;}
+    if(R.beto&&R.beto.res==null){if(K==='ArrowRight'){e.preventDefault();abcBetoRes(true);return;}if(K==='ArrowLeft'){e.preventDefault();abcBetoRes(false);return;}}
     if(K===' '){e.preventDefault();abcToggle();}
-    else if(K==='ArrowRight'){e.preventDefault();abcMark(true);}
-    else if(K==='ArrowDown'){e.preventDefault();abcMark(false);}
+    else if(K==='ArrowDown'){e.preventDefault();abcBeto();}
+    else if(/^[a-zA-Z]$/.test(K)){e.preventDefault();abcMark(ABC_LETTERS.indexOf(K.toUpperCase()));}
   }else if(R.type==='cadena'){
     if(R.done){if(K===' '){e.preventDefault();endRound();}return;}
     if(K===' '){e.preventDefault();chainStart();}
@@ -666,7 +706,8 @@ function broadcast(){
     if(R.type==='dos'){var pk=c.pick?(c.pick==='a'?c.a:c.b):null;tv.R={type:'dos',p:c.p,la:c.a.l,lb:c.b.l,pick:c.pick,res:c.res,timeout:!!c.timeout,ptype:pk?pk.type:'',ans:(pk&&c.res!=null)?pk.ans:''};tv.act=c.p;}
     else if(R.type==='cuatro'){tv.R={type:'cuatro',p:c.p,def:st.showDef?c.def:'',opts:c.opts,pick:c.pick,timeout:!!c.timeout,corr:c.pick!=null?c.corr:-1};tv.act=c.p;}
     else if(R.type==='letra'){tv.R={type:'letra',p:c.p,timeout:!!c.timeout,def:st.showDef?c.def:'',word:c.res!=null?c.word:c.word.replace(/./g,function(ch,i){return c.shown.indexOf(i)>=0?ch:'·';}),shown:c.shown,res:c.res,won:c.won,value:letraValue(c)};tv.act=c.p;}
-    else if(R.type==='abc'){var T=abcTurn();tv.R={type:'abc',p:T.p,consigna:T.consigna,letters:ABC_LETTERS,li:T.li,marks:T.marks,done:T.done,got:T.got,earned:T.got*(st.abcPer||2)};tv.act=T.p;}
+    else if(R.type==='abc'){var T=abcTurn();tv.R={type:'abc',p:T.p,consigna:T.consigna,letters:ABC_LETTERS,marks:T.marks,done:T.done,got:T.got,earned:T.earned,n:abcN(),judge:judge(),
+      beto:R.beto?{l:ABC_LETTERS[R.beto.li],arguer:R.beto.arguer,res:R.beto.res}:null};tv.act=T.p;}
     else if(R.type==='cadena'){tv.R={type:'cadena',p:R.done?R.winner:R.alive[R.turn],letter:R.letter,hist:R.hist,cat:st.cat,done:R.done,winner:R.winner,tEnd:!!R.tEnd,tLeft:R.tEnd?R.tEnd-Date.now():0};
       tv.act=R.done?R.winner:R.alive[R.turn];tv.out=players().filter(function(p){return R.alive.indexOf(p)<0&&!R.done;});}
   }

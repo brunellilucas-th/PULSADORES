@@ -116,6 +116,11 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
 .tTimer.low{color:var(--bad)}
 .tHist{font-size:3vh;color:#cfc6ff;letter-spacing:.3em}
 .tRes{font-size:7vh;font-weight:900}
+.tAbc{display:flex;flex-wrap:wrap;justify-content:center;gap:1vh .8vw;max-width:90vw}
+.tAb{width:7vh;height:7vh;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8f78ff,#4b2fd6);display:flex;align-items:center;justify-content:center;font-size:4vh;font-weight:900;transition:all .25s}
+.tAb.ok{background:radial-gradient(circle at 35% 30%,#4ade80,#15803d)}
+.tAb.skip{opacity:.25}
+.tAb.cur{box-shadow:0 0 0 .8vh var(--gold),0 0 30px rgba(255,204,51,.6);transform:scale(1.25)}
 .tRes.ok{color:#4ade80} .tRes.bad{color:#f87171}
 #tvWait{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2vh;color:#cfc6ff;font-size:3vh;text-align:center}
 #tvTools{position:fixed;right:16px;bottom:14px;transition:opacity .4s;z-index:5}
@@ -157,6 +162,8 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
       <div class="row" style="margin-top:12px">
         <label>Tiempo para responder cada pregunta <input id="qSecs" type="number" min="0" style="width:70px"> s</label>
         <label>Tiempo por palabra en Palabras encadenadas <input id="chainSecs" type="number" min="2" style="width:60px"> s</label>
+        <label>Tiempo de cada turno en De la A a la Z <input id="abcSecs" type="number" min="10" step="5" style="width:70px"> s</label>
+        <label>Segundos por letra en De la A a la Z <input id="abcPer" type="number" min="1" style="width:60px"></label>
         <label>Segundos por acierto <input id="per" type="number" min="1" style="width:70px"></label>
         <label>Tiempo base de la final <input id="base" type="number" min="20" step="5" style="width:80px"> s</label>
         <label><input type="checkbox" id="showDef"> Mostrar también la consigna en la TV</label>
@@ -220,8 +227,15 @@ var ROUNDS={
   cuatro:{name:'Una de cuatro',rules:'Aparece una definición con cuatro respuestas posibles. Hay que elegir la correcta. Cada acierto suma segundos.'},
   cadena:{name:'Palabras encadenadas',rules:'Cada uno dice una palabra que empiece con la letra que aparece en pantalla. La próxima letra es la última de esa palabra. Cada palabra suma 2 segundos. Si te trabás o se te acaba el tiempo, quedás afuera. El último en pie gana 10 segundos extra.'},
   letra:{name:'Letra por letra',rules:'Hay una palabra oculta y su definición. Las letras se van destapando de a una. Arranca valiendo 12 segundos y pierde 1 por cada letra que se destapa: cuanto antes la adivines, más ganás.'}
+  ,abc:{name:'De la A a la Z',rules:'Cada uno recibe una consigna de todos los días, por ejemplo "Siempre que voy a la cancha llevo…". Arrancando por la A, hay que decir algo de esa consigna con cada letra del abecedario, en orden. Si una letra no sale, se puede pasar. Gana más segundos el que completa más letras antes de que se acabe el tiempo.'}
 };
-var ORDER=['dos','cuatro','cadena','letra'];
+var ORDER=['dos','cuatro','cadena','letra','abc'];
+var ABC_LETTERS=['A','B','C','D','E','F','G','H','I','J','L','M','N','O','P','Q','R','S','T','U','V','Y','Z'];
+var CONSIGNAS=['Siempre que voy a la cancha llevo…','En la heladera de mi casa nunca falta…','Cuando me voy de vacaciones a la playa llevo…','En un asado no puede faltar…',
+ 'Cuando hago las compras en el súper compro…','Cuando me voy a acampar llevo…','En una plaza hay…','En la cocina de mi casa hay…','En un cumpleaños infantil hay…',
+ 'En el placard guardo…','En la verdulería compro…','En la mochila del colegio tenía…','Para preparar un picnic llevo…','En la ruta, viajando, veo…',
+ 'En un zoológico se puede ver…','En el gimnasio encuentro…','En la mesa de Navidad hay…','En el baño de mi casa hay…','Cuando me mudo, en las cajas pongo…',
+ 'En una oficina se usa…','En un kiosco se vende…','Cuando voy a la pileta llevo…','En una ferretería se consigue…','En el living de mi casa hay…'];
 
 /* =====================================================================
    TV
@@ -285,6 +299,10 @@ if(IS_TV){
         if(R.done){h='<div class="tSub">GANÓ LA CADENA</div><div class="tTitle">'+(R.winner!=null?esc(S.names[R.winner]):'—')+'</div><div class="tValue">'+(R.winner!=null&&S.names.length>1?'+10 s de premio':'')+'</div>';}
         else{h=who+'<div class="tSub">'+esc(R.cat.toUpperCase())+' · PALABRA QUE EMPIECE CON</div><div class="tChain">'+R.letter+'</div>'
           +'<div class="tTimer" id="tvT"></div>'+(R.hist.length?'<div class="tHist">'+R.hist.slice(-14).join(' → ')+'</div>':'');}
+      }else if(R.type==='abc'){
+        h=who+'<div class="tDef" style="color:#ffcc33">'+esc(R.consigna)+'</div><div class="tAbc">'+R.letters.map(function(x,i){
+          var m=R.marks[i],c=m==='ok'?'ok':(m==='skip'?'skip':(i===R.li&&!R.done?'cur':''));return '<div class="tAb '+c+'">'+x+'</div>';}).join('')+'</div>';
+        h+=R.done?'<div class="tRes ok">'+R.got+' LETRAS · +'+R.earned+' s</div>':'<div class="tTimer" id="tvT"></div><div class="tValue">✓ '+R.got+' letras</div>';
       }else if(R.type==='letra'){
         h=who+(R.def?'<div class="tDef">'+esc(R.def)+'</div>':'<div class="tSub">🎙 ESCUCHÁ LA DEFINICIÓN</div>')+'<div class="tTiles">'+R.word.split('').map(function(ch,i){
           var on=R.shown.indexOf(i)>=0,c=R.res==null?(on?'on':''):(R.res?'full':(on?'on':'miss'));
@@ -312,8 +330,8 @@ $('control').classList.remove('hidden');
 var BANK=window.ROSCO_BANK||{};
 var KEY='la-gran-ronda-v1';
 var st=null;try{st=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
-if(!st)st={n:2,names:['Jugador 1','Jugador 2','Jugador 3','Jugador 4','Jugador 5','Jugador 6','Jugador 7','Jugador 8'],level:'intermedio',on:{dos:true,cuatro:true,cadena:true,letra:true},per:5,base:100,cat:'Cualquier palabra',phase:'setup'};
-st.phase=st.phase||'setup';
+if(!st)st={n:2,names:['Jugador 1','Jugador 2','Jugador 3','Jugador 4','Jugador 5','Jugador 6','Jugador 7','Jugador 8'],level:'intermedio',on:{dos:true,cuatro:true,cadena:true,letra:true,abc:true},per:5,base:100,cat:'Cualquier palabra',phase:'setup'};
+st.phase=st.phase||'setup';if(st.on&&st.on.abc===undefined)st.on.abc=true;
 var hist=[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
 function active(){return ORDER.filter(function(k){return st.on[k];});}
@@ -363,7 +381,7 @@ function renderSetup(){
   ORDER.forEach(function(k,ix){var d=document.createElement('div');d.className='rd'+(st.on[k]?' on':'');
     d.innerHTML='<span class="ck">'+(st.on[k]?'✅':'⬜')+'</span><b>'+(ix+1)+'. '+ROUNDS[k].name+'</b><p>'+ROUNDS[k].rules+'</p>';
     d.onclick=function(){st.on[k]=!st.on[k];save();renderSetup();};rd.appendChild(d);});
-  $('qSecs').value=st.qSecs!=null?st.qSecs:15;$('chainSecs').value=st.chainSecs||6;$('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;$('showDef').checked=!!st.showDef;
+  $('qSecs').value=st.qSecs!=null?st.qSecs:15;$('chainSecs').value=st.chainSecs||6;$('abcSecs').value=st.abcSecs||60;$('abcPer').value=st.abcPer||2;$('per').value=st.per;$('base').value=st.base;$('cat').value=st.cat;$('showDef').checked=!!st.showDef;
 }
 $('nP').onchange=function(){st.n=Number(this.value);save();renderSetup();};
 Array.prototype.forEach.call(document.querySelectorAll('#mode button'),function(b){b.onclick=function(){st.teamMode=b.dataset.m==='team';save();renderSetup();};});
@@ -382,6 +400,8 @@ $('showDef').onchange=function(){st.showDef=this.checked;save();};
 Array.prototype.forEach.call(document.querySelectorAll('#lvls button'),function(b){b.onclick=function(){st.level=b.dataset.l;save();renderSetup();};});
 $('qSecs').onchange=function(){var v=parseInt(this.value,10);st.qSecs=isNaN(v)||v<0?15:v;save();};
 $('chainSecs').onchange=function(){var v=parseInt(this.value,10);st.chainSecs=v>=2?v:6;save();};
+$('abcSecs').onchange=function(){var v=parseInt(this.value,10);st.abcSecs=v>=10?v:60;save();};
+$('abcPer').onchange=function(){var v=parseInt(this.value,10);st.abcPer=v>0?v:2;save();};
 $('per').onchange=function(){var v=parseInt(this.value,10);if(v>0){st.per=v;save();}};
 $('base').onchange=function(){var v=parseInt(this.value,10);if(v>=20){st.base=v;save();}};
 $('cat').onchange=function(){st.cat=this.value;save();};
@@ -399,6 +419,8 @@ function buildRound(type){
   if(type==='dos'){for(q=0;q<nq;q++)ps.forEach(function(p){var x=qDos();steps.push({p:p,a:x.a,b:x.b,pick:null,res:null});});}
   if(type==='cuatro'){for(q=0;q<nq;q++)ps.forEach(function(p){var x=qCuatro();steps.push({p:p,def:x.def,ans:x.ans,opts:x.opts,corr:x.corr,pick:null});});}
   if(type==='letra'){for(q=0;q<nl;q++)ps.forEach(function(p){var x=qLetra();steps.push({p:p,def:x.def,word:x.word,order:x.order,shown:[],res:null,won:0});});}
+  if(type==='abc'){var cs=shuffle(CONSIGNAS.slice());
+    return {type:'abc',turns:ps.map(function(p,j){return {p:p,consigna:cs[j%cs.length],marks:[],li:0,done:false,got:0};}),t:0,tEnd:null,left:(st.abcSecs||60)*1000};}
   if(type==='cadena'){return {type:'cadena',alive:ps.slice(),turn:0,letter:LETTERS[Math.floor(Math.random()*22)],hist:[],running:false,tEnd:null,done:false,winner:null};}
   return {type:type,steps:steps,s:0};
 }
@@ -442,7 +464,7 @@ function chainFail(timeout){var R=st.R;if(R.done)return;if(!timeout)snap();var p
   if(R.alive.length<=1&&st.n>1||R.alive.length===0){R.done=true;R.winner=R.alive.length?R.alive[0]:p;if(st.n>1&&R.alive.length)st.secs[R.winner]+=10;}
   save();render();emit(timeout?'timeout':'bad');}
 setInterval(function(){
-  var R=st.R;if(st.phase!=='play'||!R||R.type==='cadena'||!R.tEnd)return;
+  var R=st.R;if(st.phase!=='play'||!R||R.type==='cadena'||R.type==='abc'||!R.tEnd)return;
   var l=R.tEnd-Date.now(),c=cur();
   if(l<=0){snap();if(R.type==='dos')dosRes(false,true);else if(R.type==='cuatro')cuatroPick(-1,true);else if(R.type==='letra')letraRes(false,true);toast('⏱ ¡Se acabó el tiempo!',2000);return;}
   var t=$('qT');if(t){var sx=Math.ceil(l/1000);t.textContent='⏱ '+sx+' s';t.className='timer'+(sx<=5?' low':'');}
@@ -451,6 +473,25 @@ setInterval(function(){
   var R=st.R;if(st.phase!=='play'||!R||R.type!=='cadena'||!R.running)return;
   var l=R.tEnd-Date.now();if(l<=0){snap();chainFail(true);return;}
   var t=$('cT');if(t){var s=Math.ceil(l/1000);t.textContent=s+' s';t.className='timer'+(s<=3?' low':'');}
+},100);
+
+/* De la A a la Z */
+function abcTurn(){return st.R.turns[st.R.t];}
+function abcLeft(){var R=st.R;return R.tEnd?Math.max(0,R.tEnd-Date.now()):R.left;}
+function abcSnap(){var R=st.R;if(R.tEnd)R.left=abcLeft();snap();}
+function abcToggle(){var R=st.R,T=abcTurn();if(T.done)return;
+  if(R.tEnd){R.left=abcLeft();R.tEnd=null;}else{R.tEnd=Date.now()+R.left;}save();render();}
+function abcFinish(){var R=st.R,T=abcTurn();if(R.tEnd)R.left=abcLeft();R.tEnd=null;T.done=true;save();render();emit('round');}
+function abcMark(ok){var R=st.R,T=abcTurn();if(T.done)return;abcSnap();
+  if(!R.tEnd&&R.left>0)R.tEnd=Date.now()+R.left; // si todavía no corría, arranca
+  T.marks[T.li]=ok?'ok':'skip';if(ok){T.got++;st.secs[T.p]+=(st.abcPer||2);}
+  T.li++;if(T.li>=ABC_LETTERS.length){abcFinish();emit(ok?'ok':'reveal');return;}
+  save();render();emit(ok?'ok':'reveal');}
+function abcNext(){var R=st.R;snap();if(R.t<R.turns.length-1){R.t++;R.tEnd=null;R.left=(st.abcSecs||60)*1000;save();render();}else{endRound();}}
+setInterval(function(){
+  var R=st.R;if(st.phase!=='play'||!R||R.type!=='abc'||!R.tEnd)return;
+  var l=R.tEnd-Date.now();if(l<=0){R.left=0;emit('timeout');abcFinish();toast('⏱ ¡Se acabó el tiempo!',2000);return;}
+  var t=$('qT');if(t){var sx=Math.ceil(l/1000);t.textContent='⏱ '+sx+' s';t.className='timer'+(sx<=5?' low':'');}
 },100);
 
 /* ---------- final: El Rosco ---------- */
@@ -477,7 +518,7 @@ function show(v){$('setup').classList.toggle('hidden',v!=='setup');$('game').cla
 function render(){
   if(st.phase==='setup'){show('setup');broadcast();return;}
   show('game');
-  var R=st.R,c=cur(),act=R?(c?c.p:(R.type==='cadena'&&!R.done?R.alive[R.turn]:null)):null;
+  var R=st.R,c=cur(),act=R?(c?c.p:(R.type==='cadena'&&!R.done?R.alive[R.turn]:(R.type==='abc'?R.turns[R.t].p:null))):null;
   var sc=$('score');sc.innerHTML='';
   for(var i=0;i<st.n;i++){var d=document.createElement('div');var out=R&&R.type==='cadena'&&R.alive.indexOf(i)<0;
     d.className='sc'+(act===i?' act':'')+(out?' out':'');d.innerHTML='<div class="n">'+esc(st.names[i])+'</div><div class="s">'+st.secs[i]+' s</div>';sc.appendChild(d);}
@@ -539,6 +580,25 @@ function render(){
     m.innerHTML=h;
     if($('bRev')){$('bRev').onclick=startReveal;$('bOne').onclick=function(){snap();reveal();};$('bOk').onclick=function(){letraRes(true);};$('bBad').onclick=function(){letraRes(false);};}
     if($('bNext'))$('bNext').onclick=advance;
+  }else if(R.type==='abc'){
+    var T=abcTurn(),L=ABC_LETTERS[T.li]||'';
+    var strip='<div class="tiles">'+ABC_LETTERS.map(function(x,i){var m=T.marks[i],cl=m==='ok'?' on':'';
+      return '<div class="tile'+cl+'" style="'+(m==='skip'?'opacity:.35;':'')+(i===T.li&&!T.done?'box-shadow:0 0 0 3px var(--gold);':'')+'">'+x+'</div>';}).join('')+'</div>';
+    h='<div class="rtitle">De la A a la Z · turno '+(R.t+1)+' de '+R.turns.length+'</div><div class="who">Juega <b>'+esc(st.names[T.p])+'</b></div>'
+      +'<div class="big" style="font-weight:800;color:var(--gold)">'+esc(T.consigna)+'</div>'+strip;
+    if(!T.done){
+      h+='<div class="row" style="gap:18px;margin-top:6px"><span class="chainL">'+L+'</span><span class="timer" id="qT">⏱ '+Math.ceil(abcLeft()/1000)+' s</span><span class="hint">'+T.got+' letras válidas</span></div>'
+        +'<button class="blue" id="bAt" style="width:100%;margin-top:12px">'+(R.tEnd?'⏸ Pausar el tiempo':'▶ Leí la consigna: arrancar el tiempo')+' <kbd>Espacio</kbd></button>'
+        +'<div class="acts"><button class="violet" id="bAs">⏭ Paso<kbd>↓</kbd></button><button class="green" id="bAo">✓ Válida<kbd>→</kbd></button></div>';
+      k.innerHTML='<b>Espacio</b> arrancar o pausar el tiempo · <b>→</b> dijo algo válido con la letra · <b>↓</b> pasa la letra · <b>↑</b> volver atrás';
+      m.innerHTML=h;$('bAt').onclick=abcToggle;$('bAo').onclick=function(){abcMark(true);};$('bAs').onclick=function(){abcMark(false);};
+    }else{
+      var last=R.t>=R.turns.length-1;
+      h+='<div class="big" style="font-weight:900;color:var(--ok)">'+T.got+' letras válidas: +'+(T.got*(st.abcPer||2))+' s</div>'
+        +'<button class="gold" id="bAn" style="font-size:19px;padding:15px 26px">'+(last?'Terminar la ronda':'Siguiente turno')+' <kbd>Espacio</kbd></button>';
+      k.innerHTML='<b>Espacio</b>: '+(last?'terminar la ronda':'siguiente turno')+' · <b>↑</b> volver atrás';
+      m.innerHTML=h;$('bAn').onclick=abcNext;
+    }
   }else if(R.type==='cadena'){
     if(R.done){h='<div class="rtitle">Palabras encadenadas</div><div class="big" style="font-weight:900">Ganó '+esc(R.winner!=null?st.names[R.winner]:'—')+(st.n>1?' (+10 s)':'')+'</div>'
         +'<button class="gold" id="bEnd" style="font-size:19px;padding:15px 26px">Terminar la ronda <kbd>Espacio</kbd></button>';
@@ -579,6 +639,12 @@ document.addEventListener('keydown',function(e){
     if(c.res==null){if(K===' '){e.preventDefault();startReveal();}else if(K==='ArrowDown'){e.preventDefault();snap();reveal();}
       else if(K==='ArrowRight'){e.preventDefault();letraRes(true);}else if(K==='ArrowLeft'){e.preventDefault();letraRes(false);}}
     else if(K===' '||K==='ArrowRight'){e.preventDefault();advance();}
+  }else if(R.type==='abc'){
+    var T=abcTurn();
+    if(T.done){if(K===' '){e.preventDefault();abcNext();}return;}
+    if(K===' '){e.preventDefault();abcToggle();}
+    else if(K==='ArrowRight'){e.preventDefault();abcMark(true);}
+    else if(K==='ArrowDown'){e.preventDefault();abcMark(false);}
   }else if(R.type==='cadena'){
     if(R.done){if(K===' '){e.preventDefault();endRound();}return;}
     if(K===' '){e.preventDefault();chainStart();}
@@ -594,11 +660,13 @@ function broadcast(){
   var list=active(),type=list[st.ri],R=st.R,c=cur(),tv={phase:st.phase,names:st.names.slice(0,st.n),members:st.teamMode?(st.members||[]).slice(0,st.n):null,secs:st.secs?st.secs.slice(0,st.n):[0,0,0,0,0,0,0,0].slice(0,st.n),per:st.per,base:st.base,
     roundName:type?ROUNDS[type].name:'',rules:type?ROUNDS[type].rules:'',roundNo:st.ri+1,roundTotal:list.length,nextName:list[st.ri+1]?ROUNDS[list[st.ri+1]].name:''};
   if(st.phase==='final')tv.roundName='La gran final';
-  var addT=function(){if(tv.R&&R&&R.type!=='cadena'){tv.R.tEnd=!!R.tEnd;tv.R.tLeft=R.tEnd?R.tEnd-Date.now():0;tv.R.qSecs=qSecs();}};
+  var addT=function(){if(tv.R&&R&&R.type==='abc'){tv.R.tEnd=!!R.tEnd;tv.R.tLeft=abcLeft();tv.R.qSecs=Math.ceil(abcLeft()/1000);return;}
+    if(tv.R&&R&&R.type!=='cadena'){tv.R.tEnd=!!R.tEnd;tv.R.tLeft=R.tEnd?R.tEnd-Date.now():0;tv.R.qSecs=qSecs();}};
   if(st.phase==='play'&&R){
     if(R.type==='dos'){var pk=c.pick?(c.pick==='a'?c.a:c.b):null;tv.R={type:'dos',p:c.p,la:c.a.l,lb:c.b.l,pick:c.pick,res:c.res,timeout:!!c.timeout,ptype:pk?pk.type:'',ans:(pk&&c.res!=null)?pk.ans:''};tv.act=c.p;}
     else if(R.type==='cuatro'){tv.R={type:'cuatro',p:c.p,def:st.showDef?c.def:'',opts:c.opts,pick:c.pick,timeout:!!c.timeout,corr:c.pick!=null?c.corr:-1};tv.act=c.p;}
     else if(R.type==='letra'){tv.R={type:'letra',p:c.p,timeout:!!c.timeout,def:st.showDef?c.def:'',word:c.res!=null?c.word:c.word.replace(/./g,function(ch,i){return c.shown.indexOf(i)>=0?ch:'·';}),shown:c.shown,res:c.res,won:c.won,value:letraValue(c)};tv.act=c.p;}
+    else if(R.type==='abc'){var T=abcTurn();tv.R={type:'abc',p:T.p,consigna:T.consigna,letters:ABC_LETTERS,li:T.li,marks:T.marks,done:T.done,got:T.got,earned:T.got*(st.abcPer||2)};tv.act=T.p;}
     else if(R.type==='cadena'){tv.R={type:'cadena',p:R.done?R.winner:R.alive[R.turn],letter:R.letter,hist:R.hist,cat:st.cat,done:R.done,winner:R.winner,tEnd:!!R.tEnd,tLeft:R.tEnd?R.tEnd-Date.now():0};
       tv.act=R.done?R.winner:R.alive[R.turn];tv.out=players().filter(function(p){return R.alive.indexOf(p)<0&&!R.done;});}
   }

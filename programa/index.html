@@ -27,7 +27,7 @@ kbd{font-size:12px;font-weight:600;border:1px solid rgba(255,255,255,.45);border
 h2{margin:0 0 12px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);font-weight:600}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .hint{color:var(--mut);font-size:13px;line-height:1.5}
-.lvls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
 .lvls button{padding:14px 8px;background:var(--card2);border:2px solid var(--line)}
 .lvls button.on{border-color:var(--gold);color:var(--gold);background:#3a2f12}
 .rounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
@@ -73,6 +73,9 @@ h2{margin:0 0 12px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;
 .timer.low{color:var(--bad)}
 .sum td{padding:8px 12px;font-size:18px;border-bottom:1px solid var(--line)}
 .sum td.s{color:var(--gold);font-weight:900;text-align:right}
+.undoBig{width:100%;margin-top:14px;font-size:17px;padding:13px;background:var(--card2);border:2px solid var(--line)}
+.rev{text-align:left;margin-top:22px}.rev table{width:100%;border-collapse:collapse;font-size:15px}.rev td{padding:7px 6px;border-top:1px solid var(--line);vertical-align:top}
+.rev td.n{font-weight:800;white-space:nowrap}.rev td.a{font-weight:800}.rev td.r{white-space:nowrap;font-weight:700}.rev .ok{color:var(--ok)}.rev .bad{color:var(--bad)}.rev .p{color:var(--mut)}
 
 /* ================= TV ================= */
 body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%,#120c2b 55%,#07050f 100%)}
@@ -161,7 +164,7 @@ body.tv{overflow:hidden;background:radial-gradient(ellipse at 50% 25%,#2b1d66 0%
     <div class="card">
       <h2>Nivel de las preguntas</h2>
       <div class="lvls" id="lvls">
-        <button data-l="facil">Fácil</button><button data-l="intermedio">Intermedio</button><button data-l="avanzado">Avanzado</button><button data-l="dificil">Difícil</button>
+        <button data-l="facil">Fácil</button><button data-l="intermedio">Intermedio</button><button data-l="avanzado">Avanzado</button><button data-l="vocabulario">Vocabulario</button><button data-l="dificil">Difícil</button>
       </div>
     </div>
     <div class="card">
@@ -617,7 +620,7 @@ function render(){
   }else if(st.phase==='summary'){
     var nx=list[st.ri+1];
     h='<div class="rtitle">Terminó la ronda</div><div class="big" style="font-weight:900">'+ROUNDS[type].name+'</div><table class="sum">'+players().map(function(p){return '<tr><td>'+esc(st.names[p])+'</td><td class="s">'+st.secs[p]+' s</td></tr>';}).join('')+'</table>'
-      +'<button class="gold" id="bNx" style="font-size:20px;padding:15px 26px;margin-top:16px">'+(nx?'▶ Siguiente: '+ROUNDS[nx].name:'🏁 Pasar a la final')+' <kbd>Espacio</kbd></button>';
+      +'<button class="gold" id="bNx" style="font-size:20px;padding:15px 26px;margin-top:16px">'+(nx?'▶ Siguiente: '+ROUNDS[nx].name:'🏁 Pasar a la final')+' <kbd>Espacio</kbd></button>'+reviewHTML();
     k.innerHTML='<b>Espacio</b>: seguir';m.innerHTML=h;$('bNx').onclick=nextRound;
   }else if(st.phase==='final'){
     h='<div class="rtitle">La gran final</div><div class="big" style="font-size:34px;font-weight:900">El Rosco</div><p class="hint" style="font-size:16px">Cada uno arranca con <b>'+st.base+' s</b> más lo que ganó:</p><table class="sum">'
@@ -707,7 +710,28 @@ function render(){
       k.innerHTML='<b>Espacio</b> arrancar el tiempo · <b>letra del teclado</b> palabra válida (con la letra en que termina) · <b>←</b> queda afuera · <b>↑</b> volver atrás';
       m.innerHTML=h;if($('bCs'))$('bCs').onclick=chainStart;$('bCf').onclick=function(){chainFail(false);};}
   }
+  if(st.phase!=='setup'){var ub=document.createElement('button');ub.className='undoBig';ub.disabled=!hist.length;
+    ub.innerHTML='↶ Volver atrás: deshacer lo último que marqué <kbd>↑</kbd>';ub.onclick=undo;m.appendChild(ub);}
   broadcast();
+}
+// repaso de todas las preguntas de la ronda que terminó
+function reviewHTML(){
+  var R=st.R;if(!R)return '';
+  var nm=function(p){return esc(st.names[p]);},res=function(v,t){return v==null?'<span class="p">Sin jugar</span>':(v?'<span class="ok">✓ Acierto</span>':'<span class="bad">'+(t?'⏱ Sin tiempo':'✕ Error')+'</span>');};
+  var rows='',head='Preguntas de la ronda';
+  if(R.type==='dos')R.steps.forEach(function(c){var pk=c.pick?(c.pick==='a'?c.a:c.b):null,ot=c.pick?(c.pick==='a'?c.b:c.a):null;
+    if(!pk){rows+='<tr><td class="n">'+nm(c.p)+'</td><td colspan="3" class="p">No llegó a elegir letra ('+c.a.l+' o '+c.b.l+')</td></tr>';return;}
+    rows+='<tr><td class="n">'+nm(c.p)+'</td><td><b>'+pk.l+'.</b> '+esc(pk.def)+'<div class="hint">La otra letra era '+ot.l+': '+esc(ot.def)+' → <b>'+esc(ot.ans)+'</b></div></td><td class="a">'+esc(pk.ans)+'</td><td class="r">'+res(c.res,c.timeout)+'</td></tr>';});
+  if(R.type==='cuatro')R.steps.forEach(function(c){var v=c.pick==null?null:c.pick===c.corr;
+    rows+='<tr><td class="n">'+nm(c.p)+'</td><td>'+esc(c.def)+(c.pick!=null&&c.pick>=0&&c.pick!==c.corr?'<div class="hint">Eligió: '+esc(c.opts[c.pick])+'</div>':'')+'</td><td class="a">'+esc(c.ans)+'</td><td class="r">'+res(v,c.timeout)+'</td></tr>';});
+  if(R.type==='letra')R.steps.forEach(function(c){
+    rows+='<tr><td class="n">'+nm(c.p)+'</td><td>'+esc(c.def)+'</td><td class="a">'+esc(c.word)+'</td><td class="r">'+res(c.res,c.timeout)+(c.res?' +'+c.won+' s':'')+'</td></tr>';});
+  if(R.type==='abc'){head='Consignas de la ronda';R.turns.forEach(function(T){var ls=ABC_LETTERS.filter(function(x,i){return T.marks[i]==='ok';});
+    rows+='<tr><td class="n">'+nm(T.p)+'</td><td>'+esc(T.consigna)+'<div class="hint">Letras acertadas: '+(ls.join(' ')||'ninguna')+'</div></td><td class="a">'+T.got+' aciertos</td><td class="r ok">+'+T.earned+' s</td></tr>';});}
+  if(R.type==='cadena'){head='Cómo fue la cadena';var L=R.hist.concat(R.done?[]:[R.letter]);
+    rows='<tr><td colspan="4">Categoría: <b>'+esc(st.cat)+'</b><div style="margin-top:6px">Letras: '+(L.length?L.join(' → '):'—')+'</div>'+(R.winner!=null?'<div style="margin-top:6px">Último en pie: <b>'+nm(R.winner)+'</b></div>':'')+'</td></tr>';}
+  if(!rows)return '';
+  return '<div class="rev"><h2>'+head+'</h2><p class="hint">Por si los jugadores quieren consultar alguna respuesta.</p><table>'+rows+'</table></div>';
 }
 $('bUndo').onclick=undo;
 $('bSkip').onclick=function(){if(confirm('¿Saltar esta ronda?')){if(st.phase==='intro'){snap();st.phase='summary';save();render();}else endRound();}};

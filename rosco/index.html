@@ -56,7 +56,7 @@ table.rev td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:
 table.rev td b{display:block;color:var(--txt);font-size:15px;letter-spacing:.02em}
 table.rev td.lt{width:44px}
 /* nivel */
-.lvls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
 @media(max-width:700px){.lvls{grid-template-columns:repeat(2,1fr)}}
 .lvls button{padding:16px 10px;font-size:18px;background:var(--card2);border:2px solid var(--line)}
 .lvls button small{display:block;font-weight:500;font-size:12px;color:var(--mut);margin-top:4px}
@@ -88,6 +88,11 @@ table.rev td.lt{width:44px}
 #bStart{font-size:20px;padding:16px;width:100%;margin-top:6px}
 #miniWrap svg{width:100%;height:auto;display:block}
 #endBox{text-align:center;padding:24px}
+.undoBig{width:100%;margin-top:10px;font-size:17px;padding:13px;background:var(--card2);border:2px solid var(--line)}
+.rev{text-align:left;margin-top:22px}.rev details{background:var(--card2);border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:10px 14px}
+.rev summary{cursor:pointer;font-weight:800;font-size:18px}.rev table{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px}
+.rev td{padding:7px 6px;border-top:1px solid var(--line);vertical-align:top}.rev td.l{font-weight:900;width:34px;font-size:18px}.rev td.a{font-weight:800;white-space:nowrap}
+.rev td.r{white-space:nowrap;font-weight:700}.rev .ok{color:var(--ok)}.rev .bad{color:var(--bad)}.rev .p{color:var(--mut)}
 #endBox .w{font-size:42px;font-weight:900;color:var(--cur);margin:8px 0}
 
 /* ================= TV ================= */
@@ -143,6 +148,7 @@ body.tv{overflow:hidden;cursor:default;
         <button data-l="facil">Fácil<small>palabras de todos los días</small></button>
         <button data-l="intermedio">Intermedio<small>cultura general</small></button>
         <button data-l="avanzado">Avanzado<small>historia, arte y ciencia</small></button>
+        <button data-l="vocabulario">Vocabulario<small>palabras del idioma, más accesible que Difícil</small></button>
         <button data-l="dificil">Difícil<small>vocabulario poco común</small></button>
       </div>
       <div class="row" id="lvlInfo"><span class="hint" id="lvlTxt"></span><button id="bReroll">🔀 Sortear otros roscos del mismo nivel</button></div>
@@ -359,7 +365,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
 
 /* ---------- Roscos precargados por nivel (bank.js) ---------- */
 var BANK=window.ROSCO_BANK||{};
-var LVL_NAMES={facil:'Fácil',intermedio:'Intermedio',avanzado:'Avanzado',dificil:'Difícil'};
+var LVL_NAMES={facil:'Fácil',intermedio:'Intermedio',avanzado:'Avanzado',vocabulario:'Vocabulario',dificil:'Difícil'};
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
 // Arma un rosco nuevo para cada participante, letra por letra, con las definiciones del nivel.
 // En cada letra usa primero las opciones que hace más tiempo que no salen, así las palabras cambian de un juego al otro.
@@ -561,6 +567,15 @@ setInterval(function(){
   var el=document.querySelector('.sc.act .tm');if(el){el.textContent=fmt(l);el.classList.toggle('low',l<=10000);}
 },100);
 
+function reviewHTML(){
+  var g=G();
+  return g.pl.map(function(p,i){var r=st.roscos[i];
+    var ok=p.status.filter(function(x){return x==='ok'}).length,bad=p.status.filter(function(x){return x==='bad'}).length;
+    return '<details'+(i===0?' open':'')+'><summary>'+esc(r.name)+' <span class="hint" style="font-weight:600">· ✓ '+ok+' · ✕ '+bad+'</span></summary><table>'
+      +r.items.map(function(it,k){var s=p.status[k],t=s==='ok'?'<span class="ok">✓ Acierto</span>':(s==='bad'?'<span class="bad">✕ Error</span>':'<span class="p">Sin responder</span>');
+        return '<tr><td class="l">'+LETTERS[k]+'</td><td>'+(it.type==='contiene'?'<span class="hint">Contiene la '+LETTERS[k]+':</span> ':'')+esc(it.def||'—')+'</td><td class="a">'+esc(it.ans||'—')+'</td><td class="r">'+t+'</td></tr>';}).join('')
+      +'</table></details>';}).join('');
+}
 function renderGame(){
   var g=G(),sc=$('score');sc.innerHTML='';
   g.pl.forEach(function(p,i){
@@ -576,7 +591,9 @@ function renderGame(){
   var q=$('qCard');
   if(g.phase==='end'){
     q.innerHTML='<div id="endBox"><h2>Terminó el juego</h2><div class="w">'+esc(g.winner)+'</div><div class="hint" style="font-size:17px">'+g.results.map(esc).join('<br>')+'</div>'
-      +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">Preparar el próximo juego</button></div></div>';
+      +'<div class="row" style="justify-content:center;margin-top:20px"><button class="gold" id="bAgain">Preparar el próximo juego</button><button id="bUndoEnd">↶ Volver atrás (me equivoqué) <kbd>↑</kbd></button></div>'
+      +'<div class="rev"><h2>Todas las definiciones</h2><p class="hint">Por si los jugadores quieren consultar alguna palabra. Tocá un nombre para abrir o cerrar su rosco.</p>'+reviewHTML()+'</div></div>';
+    $('bUndoEnd').onclick=undo;
     $('bAgain').onclick=function(){
       st.bonus=[0,0,0,0,0,0,0,0];
       if(st.level)loadLevel(st.level);
@@ -591,7 +608,9 @@ function renderGame(){
       +'<div id="qDef" class="'+(it.def?'':'none')+'">'+(it.def?esc(it.def):'(Esta letra no tiene definición cargada)')+'</div>'
       +'<div id="qAns">Respuesta: <b>'+(it.ans?esc(it.ans):'—')+'</b></div>'
       +'<button id="bStart" class="'+(g.running?'':'blue')+'">'+(g.running?'⏸ Pausar el reloj':'▶ Empezar el reloj')+' <kbd>Espacio</kbd></button>'
-      +'<div class="acts"><button class="red" id="bBad">✕ Error<kbd>←</kbd></button><button class="violet" id="bPasa">⏭ Paso<kbd>↓</kbd></button><button class="green" id="bOk">✓ Acierto<kbd>→</kbd></button></div>';
+      +'<div class="acts"><button class="red" id="bBad">✕ Error<kbd>←</kbd></button><button class="violet" id="bPasa">⏭ Paso<kbd>↓</kbd></button><button class="green" id="bOk">✓ Acierto<kbd>→</kbd></button></div>'
+      +'<button class="undoBig" id="bUndo2"'+(hist.length?'':' disabled')+'>↶ Volver atrás: deshacer la última (acierto, error o paso) <kbd>↑</kbd></button>';
+    $('bUndo2').onclick=undo;
     $('bStart').onclick=togglePlay;
     $('bOk').onclick=function(){act('ok');};$('bBad').onclick=function(){act('bad');};$('bPasa').onclick=function(){act('pasa');};
   }
